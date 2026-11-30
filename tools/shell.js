@@ -8,7 +8,7 @@
 
   if (!cfg.supabaseUrl || /DEIN|XXXX/.test(cfg.supabaseUrl) || !window.supabase) {
     appEl.hidden = true;
-    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "Trainings-Tracker" }), h("p", { class: "muted", text: "Die App ist noch nicht mit der Datenbank verbunden. Trag in config.js die Supabase-URL und den anon key ein (siehe README)." })));
+    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "JV Coaching" }), h("p", { class: "muted", text: "Die App ist noch nicht mit der Datenbank verbunden. Trag in config.js die Supabase-URL und den anon key ein (siehe README)." })));
     return;
   }
   const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -120,7 +120,7 @@
         btn, err, info,
         reg ? h("p", { class: "small-t muted", text: "Mit der Registrierung werden deine Trainingsdaten gespeichert und sind für deinen Trainer sichtbar." }) : h("button", { class: "small ghost", type: "button", onclick: () => authForm("forgot") }, "Passwort vergessen?"));
     }
-    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "Trainings-Tracker" }), mode === "login" || mode === "register" ? tabs : null, form));
+    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "JV Coaching" }), mode === "login" || mode === "register" ? tabs : null, form));
     const first = box.querySelector("input"); if (first) first.focus();
   }
 
