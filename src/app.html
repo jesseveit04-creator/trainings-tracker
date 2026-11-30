@@ -1585,7 +1585,7 @@ const isMC = x => /^Motor Control/.test(x.name), isDE = x => /^Dekompression/.te
 const withDeco = ex => ex.some(isDE) ? ex : [...ex, DECO()];
 function compactWeek(wk, c, i) {
   const S = wk.sessions; let out = null, extra = "";
-  if (S.length <= 3) return wk;
+  if (S.length <= 3 || wk.len === 8) return wk;
   if (wk.block === "hyp") { out = [S[0], S[1 + (i % 2) * 2], S[2]]; extra = "Der Oberkörpertag wechselt wöchentlich zwischen Variante 1 und 2."; }
   else if (wk.block === "norw") {
     const ex = d => S[d].ex, sc = c.scope;
@@ -1610,7 +1610,19 @@ function compactWeek(wk, c, i) {
   if (!out) return wk;
   return { ...wk, note: wk.note + " " + (extra ? extra + " " : "") + "Kompakt: 3 Einheiten (Mo, Mi, Fr).", sessions: out.map((x, k) => ({ ...x, wd: W3[k] })) };
 }
-const progAvg = weeks => weeks.reduce((a, w) => a + w.sessions.length, 0) / weeks.length;
+/* a Kraftblock "week" is 7 days, except 8-day cycles (len: 8) in the hypertrophy part */
+const wLen = w => w.len || 7;
+const wOff = (weeks, i) => weeks.slice(0, i).reduce((a, w) => a + wLen(w), 0);
+const progDays = weeks => wOff(weeks, weeks.length);
+const progAvg = weeks => weeks.reduce((a, w) => a + w.sessions.length, 0) / progDays(weeks) * 7;
+const wkName = (w, i) => (w.len === 8 ? "Zyklus " : "Woche ") + (i + 1) + (w.len === 8 ? " (8 Tage)" : "");
+/* hypertrophy as 8-day cycles with 6 sessions (3 on, 1 off, 3 on, 1 off); the week's sessions run in order */
+const D8 = [0, 1, 2, 4, 5, 6];
+function hypCycle8(c, i, n) {
+  const b = hypWeek(c, i, n), S = b.sessions;
+  return { ...b, len: 8, note: b.note + " 6 Einheiten in 8 Tagen (3 Tage Training, 1 Tag Pause, 3 Tage Training, 1 Tag Pause); die Einheiten laufen der Reihe nach durch.",
+    sessions: D8.map((d, k) => ({ ...S[(i * 6 + k) % S.length], wd: d })) };
+}
 function genProgram(c) {
   const weeks = genProgramRaw(c);
   if (!c.compact) return weeks;
@@ -1620,7 +1632,7 @@ function genProgram(c) {
 function genProgramRaw(c) {
   const weeks = [];
   if (c.tests) weeks.push(testWeek(c));
-  for (let i = 0; i < c.hypWeeks; i++) weeks.push(hypWeek(c, i, c.hypWeeks));
+  for (let i = 0; i < c.hypWeeks; i++) weeks.push(c.hypFreq === "6in8" ? hypCycle8(c, i, c.hypWeeks) : hypWeek(c, i, c.hypWeeks));
   for (let i = 0; i < 8; i++) weeks.push(norwWeek(c, i));
   weeks.push(...supraWeeks(c));
   if (c.goal === "max") for (let i = 0; i < 9; i++) weeks.push(conjWeek(c, i));
@@ -1663,7 +1675,10 @@ function renderProgramBuilder() {
   w.append(sec(2, "Ziel am Ende", pick(P_GOALS, "goal")));
   w.append(sec(3, "Was wird periodisiert?", pick(P_SCOPES, "scope", k => { c.conj = CONJ_DEF[k].slice(); return k; })));
   w.append(sec(4, "Hypertrophie-Teil", pick(P_HYP, "hyp"),
-    el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Dauer:" }), [2, 3].map(n => el("button", { class: "small toggle", "aria-pressed": String(c.hypWeeks === n), onclick: () => { c.hypWeeks = n; renderProgramBuilder(); } }, n + " Wochen")))));
+    el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Wie oft trainierst du im Hypertrophie-Teil?" }),
+      el("button", { class: "small toggle", "aria-pressed": String(c.hypFreq !== "6in8"), onclick: () => { c.hypFreq = "week"; renderProgramBuilder(); } }, (c.compact ? 3 : 4) + "× pro Woche"),
+      el("button", { class: "small toggle", "aria-pressed": String(c.hypFreq === "6in8"), onclick: () => { c.hypFreq = "6in8"; renderProgramBuilder(); } }, "6× in 8 Tagen")),
+    el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Dauer:" }), [2, 3].map(n => el("button", { class: "small toggle", "aria-pressed": String(c.hypWeeks === n), onclick: () => { c.hypWeeks = n; renderProgramBuilder(); } }, c.hypFreq === "6in8" ? n + " × 8 Tage (" + n * 8 + " Tage)" : n + " Wochen")))));
   w.append(sec(5, "Norwegischer Block (8 Wochen)", el("p", { class: "muted small-t", text: "Zwei Phasen à 4 Wochen: jede Woche ein Satz mehr und eine Wiederholung weniger, 60–85 % 1RM. Phase 2 startet beim Verhältnis aus Phase 1, Woche 2." }),
     el("div", { class: "tpls", role: "group" }, [10, 8, 6].map(n => el("button", { class: "toggle tpl", "aria-pressed": String(c.norw === n), onclick: () => { c.norw = n; renderProgramBuilder(); } }, "Start mit " + NORW[n][0][0] + "×" + NORW[n][0][1], el("span", { text: NORW[n].map(([s, r]) => s + "×" + r).join(" · ") }))))));
   w.append(sec(6, "Supra-Max (optional)", pick(P_SUPRA, "supra")));
@@ -1684,11 +1699,11 @@ function renderProgramBuilder() {
   g.pw = Math.min(g.pw, W - 1);
   const pv = weeks[g.pw];
   w.append(el("section", { class: "sec" }, el("span", { class: "no", text: "9" }), el("div", {}, el("h2", { text: "Vorschau" }),
-    el("p", { class: "muted", text: W + " Wochen: " + fdShort(g.anchor) + " bis " + fdShort(addDays(g.anchor, W * 7 - 1)) + " · " + weeks.reduce((a, x) => a + x.sessions.length, 0) + " Einheiten, Ø " + fn(progAvg(weeks)) + " pro Woche" }),
+    el("p", { class: "muted", text: W + " Abschnitte, " + progDays(weeks) + " Tage: " + fdShort(g.anchor) + " bis " + fdShort(addDays(g.anchor, progDays(weeks) - 1)) + " · " + weeks.reduce((a, x) => a + x.sessions.length, 0) + " Einheiten, Ø " + fn(progAvg(weeks)) + " pro Woche" }),
     timeline(weeks, null),
     el("div", { class: "weekpick", role: "group", "aria-label": "Woche wählen" }, weeks.map((wk, i) => el("button", { class: "toggle b-btn", "aria-pressed": String(i === g.pw), title: wk.label, onclick: () => { g.pw = i; renderProgramBuilder(); } }, String(i + 1)))),
-    el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Woche " + (g.pw + 1) + " · " + pv.label }), el("p", { class: "small-t muted", text: pv.note }),
-      pv.sessions.map(s => el("div", { class: "stack", style: "gap:6px" }, el("strong", { text: fdShort(addDays(g.anchor, g.pw * 7 + s.wd)) + " · " + s.name }), exList(s.ex, c.rm)))))));
+    el("div", { class: "card" }, el("span", { class: "eyebrow", text: wkName(pv, g.pw) + " · " + pv.label }), el("p", { class: "small-t muted", text: pv.note }),
+      pv.sessions.map(s => el("div", { class: "stack", style: "gap:6px" }, el("strong", { text: fdShort(addDays(g.anchor, wOff(weeks, g.pw) + s.wd)) + " · " + s.name }), exList(s.ex, c.rm)))))));
   w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
     el("button", { class: "ghost", onclick: () => { ui.screen = g.target ? "client" : null; ui.pg = null; render(); } }, "Abbrechen"),
     g.err ? el("span", { class: "err", text: g.err }) : null, el("span", { class: "spacer" }),
@@ -1718,24 +1733,30 @@ async function saveProgram() {
 }
 
 /* ---------- Kraftblock in training and plan lists ---------- */
-function progWeekIdx(p, t) { return Math.floor(daysBetween(dayStart(p.anchor), t) / 7); }
+function progWeekIdx(p, t) {
+  const d = daysBetween(dayStart(p.anchor), t);
+  if (d < 0) return -1;
+  let off = 0;
+  for (let i = 0; i < p.weeks.length; i++) { off += wLen(p.weeks[i]); if (d < off) return i; }
+  return p.weeks.length;
+}
 function renderProgramTrain(w, plan) {
   const now = Date.now(), W = plan.weeks.length, cur = progWeekIdx(plan, now), rm = plan.cfg.rm;
   if (ui.pwPlan !== plan.id) { ui.pwPlan = plan.id; ui.pw = Math.max(0, Math.min(W - 1, cur)); }
   const v = ui.pw, wk = plan.weeks[v];
   const done = (wi, si) => S.logs.find(l => l.planId === plan.id && l.dayIdx === wi * 100 + si);
   w.append(el("div", { class: "card" },
-    el("div", { class: "between" }, el("span", { class: "eyebrow", text: cur < 0 ? "Startet am " + fdShort(plan.anchor) : cur >= W ? "Kraftblock abgeschlossen" : "Woche " + (cur + 1) + " von " + W }), el("span", { class: "muted small-t", text: plan.name })),
+    el("div", { class: "between" }, el("span", { class: "eyebrow", text: cur < 0 ? "Startet am " + fdShort(plan.anchor) : cur >= W ? "Kraftblock abgeschlossen" : wkName(plan.weeks[cur], cur) + " von " + W }), el("span", { class: "muted small-t", text: plan.name })),
     el("h2", { text: cur >= 0 && cur < W ? plan.weeks[cur].label : P_GOALS[plan.cfg.goal].label }),
     timeline(plan.weeks, cur)));
   const prevB = el("button", { class: "small", disabled: v <= 0 ? true : null, "aria-label": "Vorige Woche", onclick: () => { ui.pw = v - 1; render(); } }, "‹");
   const nextB = el("button", { class: "small", disabled: v >= W - 1 ? true : null, "aria-label": "Nächste Woche", onclick: () => { ui.pw = v + 1; render(); } }, "›");
-  w.append(el("div", { class: "weeknav" }, prevB, el("div", { style: "flex:1;min-width:0" }, el("h2", { text: "Woche " + (v + 1) + (v === cur ? " (aktuell)" : "") }), el("span", { class: "muted small-t", text: fdShort(addDays(plan.anchor, v * 7)) + " – " + fdShort(addDays(plan.anchor, v * 7 + 6)) + " · " + wk.label })), nextB,
+  w.append(el("div", { class: "weeknav" }, prevB, el("div", { style: "flex:1;min-width:0" }, el("h2", { text: wkName(wk, v) + (v === cur ? " (aktuell)" : "") }), el("span", { class: "muted small-t", text: fdShort(addDays(plan.anchor, wOff(plan.weeks, v))) + " – " + fdShort(addDays(plan.anchor, wOff(plan.weeks, v) + wLen(wk) - 1)) + " · " + wk.label })), nextB,
     v !== cur && cur >= 0 && cur < W ? el("button", { class: "small ghost", onclick: () => { ui.pw = cur; render(); } }, "Heute") : null));
   w.append(el("p", { class: "small-t muted", text: wk.note }));
   const today = dayStart(now);
   wk.sessions.forEach((s, si) => {
-    const dt = addDays(plan.anchor, v * 7 + s.wd), lg = done(v, si);
+    const dt = addDays(plan.anchor, wOff(plan.weeks, v) + s.wd), lg = done(v, si);
     w.append(el("div", { class: "card" + (dt === today && !lg ? " psess-today" : "") },
       el("div", { class: "between" }, el("h3", { text: s.name }), el("span", { class: "chip " + (lg ? "ok" : dt === today ? "acc" : ""), text: lg ? "Erledigt " + fdShort(lg.at) : dt === today ? "Heute" : fdShort(dt) })),
       exList(s.ex, rm),
@@ -1777,8 +1798,8 @@ function programCard(p, isActive, editable, client) {
   const W = p.weeks.length, cur = progWeekIdx(p, Date.now());
   return el("article", { class: "card" },
     el("div", { class: "between" }, el("h3", { text: p.name }), el("div", { class: "chips" }, isActive ? el("span", { class: "chip acc", text: "Aktiv" }) : null, el("span", { class: "chip", text: "Kraftblock" }))),
-    el("div", { class: "meta" }, el("span", {}, el("b", { text: P_GOALS[p.cfg.goal].label })), el("span", { text: P_SCOPES[p.cfg.scope].label }), el("span", {}, el("b", { text: p.cfg.compact ? "Kompakt" : "Regulär" }), " Ø " + fn(progAvg(p.weeks)) + "×/Woche"), el("span", {}, el("b", { text: String(W) }), " Wochen"), el("span", { text: fdShort(p.anchor) + " – " + fdShort(addDays(p.anchor, W * 7 - 1)) })),
-    el("div", { class: "small-t muted", text: P_HYP[p.cfg.hyp].label + " (" + p.cfg.hypWeeks + " Wo.) → Norwegisch ab " + NORW[p.cfg.norw][0].join("×") + (p.cfg.supra !== "none" ? " → " + P_SUPRA[p.cfg.supra].label : "") + " → " + (p.cfg.goal === "max" ? "Conjugate (Deadlift" + (p.cfg.conj || CONJ_DEF[p.cfg.scope]).map(k => ", " + CONJ_LIFTS[k].replace(" (Zusatzgewicht)", "")).join("") + ") + 1RM" : "Speed-Wellen + Sprung- & Explosivkrafttest") }),
+    el("div", { class: "meta" }, el("span", {}, el("b", { text: P_GOALS[p.cfg.goal].label })), el("span", { text: P_SCOPES[p.cfg.scope].label }), el("span", {}, el("b", { text: p.cfg.compact ? "Kompakt" : "Regulär" }), " Ø " + fn(progAvg(p.weeks)) + "×/Woche"), el("span", {}, el("b", { text: String(progDays(p.weeks)) }), " Tage"), el("span", { text: fdShort(p.anchor) + " – " + fdShort(addDays(p.anchor, progDays(p.weeks) - 1)) })),
+    el("div", { class: "small-t muted", text: P_HYP[p.cfg.hyp].label + " (" + (p.cfg.hypFreq === "6in8" ? p.cfg.hypWeeks + " × 8 Tage, 6×/8 Tage" : p.cfg.hypWeeks + " Wo.") + ") → Norwegisch ab " + NORW[p.cfg.norw][0].join("×") + (p.cfg.supra !== "none" ? " → " + P_SUPRA[p.cfg.supra].label : "") + " → " + (p.cfg.goal === "max" ? "Conjugate (Deadlift" + (p.cfg.conj || CONJ_DEF[p.cfg.scope]).map(k => ", " + CONJ_LIFTS[k].replace(" (Zusatzgewicht)", "")).join("") + ") + 1RM" : "Speed-Wellen + Sprung- & Explosivkrafttest") }),
     timeline(p.weeks, cur >= 0 && cur < W ? cur : null),
     el("div", { class: "row" },
       editable && !isActive ? el("button", { class: "small", onclick: () => writeProfile({ active: activeSummary(p) }).then(() => toast("Aktiver Plan geändert")) }, "Als aktiv setzen") : null,
