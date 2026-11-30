@@ -819,6 +819,15 @@ const SPORT_LIFTS = {
     { cat: "Deadlift", name: "Trap-Bar-Deadlift (hohe Griffe)", why: "Sprungnahe Position mit kurzem Weg und hoher Geschwindigkeit, rückenschonend. Jede Wdh. maximal schnell hochtreiben." },
     { cat: "Kniebeuge", name: "Frontkniebeuge", why: "Aufrechter Oberkörper und kniedominant wie beim Absprung und Landen. Hüfte mindestens auf Kniehöhe." }],
 };
+/* the athlete's own test lifts: chosen (and editable) at the first sport strength test, fixed afterwards */
+function sportTestLifts(sp, profile) {
+  const t = (profile || S.profile || {}).testLifts;
+  return t && t.sport === sp && Array.isArray(t.lifts) ? { lifts: t.lifts.map(l => ({ ...l, why: (sportLift(l.name) || {}).why })), locked: true, at: t.at } : { lifts: SPORT_LIFTS[sp], locked: false };
+}
+const LIFT_ALTS = { Push: ["Bankdrücken", "Schrägbankdrücken 30°", "Push Press", "Schulterdrücken stehend", "Landmine Press stehend (beidarmig)", "Dips mit Zusatzgewicht", "Kurzhantel-Bankdrücken"],
+  Pull: ["Pendlay Row", "Klimmzug mit Zusatzgewicht", "Chin-up mit Zusatzgewicht", "Langhantelrudern", "Kurzhantelrudern einarmig", "Latziehen"],
+  Deadlift: ["Kreuzheben konventionell", "Trap-Bar-Deadlift (hohe Griffe)", "Trap-Bar-Deadlift (tiefe Griffe)", "Rumänisches Kreuzheben", "Sumo-Kreuzheben", "Hang Clean Pull"],
+  Kniebeuge: ["Kniebeuge parallel", "Frontkniebeuge", "Box-Kniebeuge auf Sprungtiefe", "Bulgarian Split Squat", "Safety-Bar-Kniebeuge", "Halbe Kniebeuge"] };
 const sportLift = name => Object.values(SPORT_LIFTS).flat().find(l => l.name === name);
 const sportOf = pr => pr && SPORTS[pr.sport] ? pr.sport : null;
 const isTestLog = l => !!l.test || (l.exercises || []).some(x => /neues 1RM|^Sprungkrafttest/.test(x.name) && x.sets.length);
@@ -832,8 +841,8 @@ function testResults(l) {
     if (sp) { const vals = x.sets.map(q => sp.unit === "s" ? q.sec : q.cm).filter(v => v > 0); if (vals.length) out[sp.short] = { v: sp.unit === "s" ? Math.min(...vals) : Math.max(...vals), unit: sp.unit }; continue; }
     const rm = x.rm || (/neues 1RM/.test(x.name) ? 1 : null);
     if (!rm) continue;
-    const sl = sportLift(x.name);
-    const lift = sl ? sl.name : TEST_LIFTS.find(n => x.name.startsWith(n)) || (/^Deadlift/.test(x.name) ? "Kreuzheben" : x.name.replace(/: neues 1RM.*/, ""));
+    const sl = sportLift(x.name) || (x.bw ? { name: x.name, bw: true } : null);
+    const lift = l.test === "kraftsport" || sl ? x.name : TEST_LIFTS.find(n => x.name.startsWith(n)) || (/^Deadlift/.test(x.name) ? "Kreuzheben" : x.name.replace(/: neues 1RM.*/, ""));
     const ok = x.sets.filter(q => !q.w && q.reps >= rm && q.kg != null && (q.kg > 0 || (sl && sl.bw)));
     if (ok.length) out[lift + " · " + rm + "RM"] = { v: Math.max(...ok.map(q => q.kg)), unit: "kg" };
   }
@@ -892,8 +901,9 @@ function startTest(kind, rm) {
     ? [{ name: JUMP_NAME, target: "3 Versuche", unit: "cm", info: JUMP_INFO, sets: [0, 1, 2].map(() => ({ kg: "", reps: "", rir: "", cm: "" })) },
        ...SPORTS[sportOf(S.profile)].tests.map(t => ({ name: t.name, target: t.n + " Versuche", unit: t.unit, info: t.info, sets: Array.from({ length: t.n }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }))]
     : kind === "kraftsport"
-    ? SPORT_LIFTS[sp].map(l => ({ name: l.name, rm: 3, target: l.cat + " · 3RM" + (l.bw ? " (Zusatzgewicht)" : ""), goalReps: 3,
-        info: l.why + " " + steps + " Gewertet wird das schwerste " + (l.bw ? "Zusatzgewicht" : "Gewicht") + " mit 3 sauberen Wiederholungen." + (l.bw ? " Nur Körpergewicht = 0 kg eintragen." : "") + " Nur mit sauberer Technik und ohne Schmerz.",
+    ? sportTestLifts(sp).lifts.map(l => ({ name: l.name, cat: l.cat, bw: !!l.bw, editName: !sportTestLifts(sp).locked, rm: 3, target: l.cat + " · 3RM" + (l.bw ? " (Zusatzgewicht)" : ""), goalReps: 3,
+        infoTail: steps + " Gewertet wird das schwerste " + (l.bw ? "Zusatzgewicht" : "Gewicht") + " mit 3 sauberen Wiederholungen. Nur mit sauberer Technik und ohne Schmerz.",
+        info: (l.why || "Deine festgelegte Testübung.") + " " + steps + " Gewertet wird das schwerste " + (l.bw ? "Zusatzgewicht" : "Gewicht") + " mit 3 sauberen Wiederholungen." + (l.bw ? " Nur Körpergewicht = 0 kg eintragen." : "") + " Nur mit sauberer Technik und ohne Schmerz.",
         sets: [true, true, true, false, false, false].map(w => ({ kg: "", reps: "", rir: "", w, tReps: w ? null : 3 })) }))
     : TEST_LIFTS.map(n => ({ name: n, rm, target: "Aufwärmen, dann " + rm + "RM", goalReps: rm,
         info: steps + " Gewertet wird das schwerste Gewicht mit " + (rm === 1 ? "1 sauberen Wiederholung" : "3 sauberen Wiederholungen") + ". Nur mit sauberer Technik, ohne Schmerz und bei Bank und Kniebeuge mit Sicherung (Partner oder Ablagen).",
@@ -1946,7 +1956,11 @@ function renderSession() {
       tb.append(tr);
     });
     w.append(el("div", { class: "card" },
-      el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
+      x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
+          el("input", { id: "se-" + i + "-nm", list: "alts-" + x.cat, maxlength: "60", value: x.name, oninput: e => { x.name = e.target.value; x.bw = /zusatzgewicht/i.test(x.name); const sl = sportLift(x.name.trim());
+            x.info = (sl ? sl.why : "Eigene Testübung: immer gleich ausführen (Griff, Tiefe, Tempo), damit der Vergleich stimmt.") + " " + x.infoTail; const box = e.target.closest(".card").querySelector(".last"); if (box) box.textContent = x.info; persistSes(); } }),
+          el("datalist", { id: "alts-" + x.cat }, (LIFT_ALTS[x.cat] || []).map(n => el("option", { value: n }))))
+        : el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
       x.info ? el("div", { class: "last", text: x.info }) : null,
       last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12)." : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
@@ -1965,13 +1979,18 @@ function renderSession() {
     el("button", { class: "primary", onclick: async () => {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
         ? { name: x.name, target: x.target, unit: x.unit, sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
-        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}) });
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}) });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
       const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}) };
       const ok = await write("log", () => S.db.doc(me() + "/logs/" + rid("l")).set(log));
       if (!ok) return;
+      if (s.test === "kraftsport" && s.exercises.some(x => x.editName)) {
+        if (s.exercises.some(x => !x.name.trim())) { err.textContent = "Bitte jeder Testübung einen Namen geben."; return; }
+        if (new Set(s.exercises.map(x => x.name.trim().toLowerCase())).size < s.exercises.length) { err.textContent = "Jede Testübung nur einmal verwenden."; return; }
+      }
       const isT = isTestLog(log);
-      await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}) });
+      await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}),
+        ...(s.test === "kraftsport" && s.exercises.some(x => x.editName) ? { testLifts: { sport: sportOf(S.profile), at: s.at, lifts: s.exercises.map(x => ({ cat: x.cat, name: x.name.trim(), ...(x.bw ? { bw: true } : {}) })) } } : {}) });
       lsSet("tt-session-" + S.uid, null); ui.ses = null; ui.screen = null; ui.tab = "train";
       toast(s.test ? "Test gespeichert" : "Training gespeichert"); render(); window.scrollTo(0, 0);
     } }, "Training speichern"))));
@@ -2054,7 +2073,9 @@ function renderClient(w) {
     w.append(el("h2", { text: "Tests (alle " + TEST_MONTHS + " Monate)" }),
       el("div", { class: "card" }, el("div", { class: "between" }, el("span", { class: "eyebrow", text: ts.last ? "Letzter Test · " + fdShort(ts.last.at) : "Noch kein Test" }),
         el("span", { class: "chip " + (isProg ? "" : ts.last && Date.now() < ts.due ? "ok" : "warn"), text: isProg ? "Im Kraftblock enthalten" : ts.last && Date.now() < ts.due ? "nächster ab " + fdShort(ts.due) : "fällig" })),
-        testCompare(ts.tests) || el("p", { class: "muted small-t", text: "Der Kunde wird in der App an den Kraft- bzw. Sprunghöhentest erinnert." }))); }
+        testCompare(ts.tests) || el("p", { class: "muted small-t", text: "Der Kunde wird in der App an den Kraft- bzw. Sprunghöhentest erinnert." }),
+        c.testLifts && c.testLifts.lifts ? el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Feste Testübungen (seit " + fdShort(c.testLifts.at) + "): " + c.testLifts.lifts.map(l => l.name).join(", ") }),
+          el("button", { class: "small ghost", onclick: async () => { const ok = await write("tl-" + c.id, () => S.db.doc("clients/" + c.id).update({ testLifts: null, updated: Date.now() })); if (ok) { c.testLifts = null; toast("Beim nächsten Krafttest kann " + (c.name || "der Kunde") + " die Übungen neu wählen."); render(); } } }, "Neu wählen lassen")) : null)); }
   w.append(el("h2", { text: "Pläne" }));
   if (!cl.plans.length) w.append(el("p", { class: "muted", text: "Noch kein Plan angelegt." }));
   w.append(el("div", {}, el("button", { class: "small", onclick: () => openProgram(null, { id: c.id, name: c.name }) }, "+ Kraftblock für " + (c.name || "Kunden") + " erstellen")));
