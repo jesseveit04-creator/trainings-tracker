@@ -796,6 +796,30 @@ const SPORTS = {
   volleyball: { label: "Volleyball", tests: [{ name: "Stemmschritt-Sprung (Angriffsanlauf)", short: "Stemmschritt-Sprung", unit: "cm", n: 3, info: "Spielnah: 3–4 Schritte Angriffsanlauf mit Stemmschritt, beidbeinig abspringen, mit einer Hand so hoch wie möglich greifen. Sprunghöhe = Sprungreichhöhe minus Reichhöhe im Stand (Wand, Messlatte oder Vertec), alternativ mit Sprung-App. 3 Versuche, der beste zählt." }] },
   basketball: { label: "Basketball", tests: [] },
 };
+/* 4 sport-specific 3RM lifts per sport: push, pull, hinge (deadlift variant), squat variant */
+const SPORT_LIFTS = {
+  football: [
+    { cat: "Push", name: "Bankdrücken", why: "Horizontales Drücken wie beim Blocken und Wegstoßen. Standard-Test im Football (Combine)." },
+    { cat: "Pull", name: "Pendlay Row", why: "Explosives Ziehen vom Boden, jede Wdh. aus dem Stillstand: Greifen, Festhalten und Tackeln. Oberkörper waagerecht, Stange zur unteren Brust reißen." },
+    { cat: "Deadlift", name: "Kreuzheben konventionell", why: "Volle Bewegung vom Boden für maximale Hüft- und Rückenkraft im Kontakt. Konzentrisch so explosiv wie möglich, langsam gilt nur, wenn die Stange ohne Stopp hochkommt." },
+    { cat: "Kniebeuge", name: "Kniebeuge parallel", why: "Hüftfalte auf Kniehöhe (Box als Tiefenkontrolle erlaubt). Kraftbasis für Antritt aus dem Stand und den Push gegen den Gegner." }],
+  soccer: [
+    { cat: "Push", name: "Landmine Press stehend (beidarmig)", why: "Drücken im Stand schräg nach vorn-oben mit festem Rumpf, wie beim Abschirmen und im Zweikampf mit Armeinsatz. Gewicht = Scheiben auf der Stange." },
+    { cat: "Pull", name: "Klimmzug mit Zusatzgewicht", bw: true, why: "Relative Kraft zum eigenen Körpergewicht. Gewertet wird das Zusatzgewicht (0 = nur Körpergewicht). Aus dem Hang bis Kinn über die Stange." },
+    { cat: "Deadlift", name: "Rumänisches Kreuzheben", why: "Hüftbeuge mit gestreckteren Knien: Kraft der hinteren Oberschenkel, die beim Sprint am stärksten belastet werden und am häufigsten reißen. Kontrolliert ablassen bis Kniehöhe/Mitte Schienbein, explosiv aufrichten." },
+    { cat: "Kniebeuge", name: "Bulgarian Split Squat", unilateral: true, why: "Einbeinig wie Sprint, Schuss und Richtungswechsel. Beide Beine testen, eingetragen wird das schwächere Bein (Gesamtgewicht der Kurzhanteln bzw. Langhantel)." }],
+  volleyball: [
+    { cat: "Push", name: "Push Press", why: "Kurzes Eintauchen und Strecken über Kopf: gleiche Streckkette wie Absprung und Schlag bzw. Block. Stange explosiv aus den Beinen über Kopf treiben, Arme gestreckt fixieren." },
+    { cat: "Pull", name: "Klimmzug mit Zusatzgewicht", bw: true, why: "Der breite Rückenmuskel beschleunigt den Angriffsschlag und schützt die Schulter. Gewertet wird das Zusatzgewicht (0 = nur Körpergewicht)." },
+    { cat: "Deadlift", name: "Trap-Bar-Deadlift (hohe Griffe)", why: "Absprungähnliche Position mit kurzem Weg: hohe Griffe, Hüfte höher, aufrecht. Jede Wdh. maximal schnell hochtreiben, so wie die Sprungbewegung." },
+    { cat: "Kniebeuge", name: "Box-Kniebeuge auf Sprungtiefe", why: "Tiefe wie beim Absprung (ca. 90° im Knie): Box so hoch stellen, dass du in dieser Tiefe kurz aufsitzt, ohne zu entspannen, und explosiv aufstehst. Box-Höhe notieren und jedes Mal gleich lassen." }],
+  basketball: [
+    { cat: "Push", name: "Schrägbankdrücken 30°", why: "Drücken schräg nach oben wie beim Pass, Rebound im Kontakt und Wurf gegen Widerstand." },
+    { cat: "Pull", name: "Pendlay Row", why: "Explosives Ziehen aus dem Stillstand: Ball im Rebound sichern und gegen den Gegner herunterziehen. Oberkörper waagerecht, jede Wdh. vom Boden." },
+    { cat: "Deadlift", name: "Trap-Bar-Deadlift (hohe Griffe)", why: "Sprungnahe Position mit kurzem Weg und hoher Geschwindigkeit, rückenschonend. Jede Wdh. maximal schnell hochtreiben." },
+    { cat: "Kniebeuge", name: "Frontkniebeuge", why: "Aufrechter Oberkörper und kniedominant wie beim Absprung und Landen. Hüfte mindestens auf Kniehöhe." }],
+};
+const sportLift = name => Object.values(SPORT_LIFTS).flat().find(l => l.name === name);
 const sportOf = pr => pr && SPORTS[pr.sport] ? pr.sport : null;
 const isTestLog = l => !!l.test || (l.exercises || []).some(x => /neues 1RM|^Sprungkrafttest/.test(x.name) && x.sets.length);
 const addMonths = (t, m) => { const d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); };
@@ -808,9 +832,10 @@ function testResults(l) {
     if (sp) { const vals = x.sets.map(q => sp.unit === "s" ? q.sec : q.cm).filter(v => v > 0); if (vals.length) out[sp.short] = { v: sp.unit === "s" ? Math.min(...vals) : Math.max(...vals), unit: sp.unit }; continue; }
     const rm = x.rm || (/neues 1RM/.test(x.name) ? 1 : null);
     if (!rm) continue;
-    const lift = TEST_LIFTS.find(n => x.name.startsWith(n)) || (/^Deadlift/.test(x.name) ? "Kreuzheben" : x.name.replace(/: neues 1RM.*/, ""));
-    const b = Math.max(0, ...x.sets.filter(q => !q.w && q.reps >= rm && q.kg > 0).map(q => q.kg));
-    if (b) out[lift + " · " + rm + "RM"] = { v: b, unit: "kg" };
+    const sl = sportLift(x.name);
+    const lift = sl ? sl.name : TEST_LIFTS.find(n => x.name.startsWith(n)) || (/^Deadlift/.test(x.name) ? "Kreuzheben" : x.name.replace(/: neues 1RM.*/, ""));
+    const ok = x.sets.filter(q => !q.w && q.reps >= rm && q.kg != null && (q.kg > 0 || (sl && sl.bw)));
+    if (ok.length) out[lift + " · " + rm + "RM"] = { v: Math.max(...ok.map(q => q.kg)), unit: "kg" };
   }
   return out;
 }
@@ -834,25 +859,31 @@ function testCard(forCoach) {
   const st = testStatus(S.logs, S.profile);
   if (!st.isDue) {
     if (!st.last) return null;
-    return el("div", { class: "card" }, el("div", { class: "between" }, el("span", { class: "eyebrow", text: "Letzter Test · " + fdShort(st.last.at) }), el("span", { class: "muted small-t", text: "nächster ab " + fdShort(st.due) })), testCompare(st.tests));
+    const sp = sportOf(S.profile), recent = st.tests.filter(l => l.at >= st.last.at - 21 * 864e5);
+    const open = sp ? [["athletik", "Athletiktest " + SPORTS[sp].label], ["kraftsport", "Krafttest " + SPORTS[sp].label + " (3RM)"]].filter(([k]) => !recent.some(l => l.test === k)) : [];
+    return el("div", { class: "card" }, el("div", { class: "between" }, el("span", { class: "eyebrow", text: "Letzter Test · " + fdShort(st.last.at) }), el("span", { class: "muted small-t", text: "nächster ab " + fdShort(st.due) })), testCompare(st.tests),
+      open.length && Date.now() - st.last.at < 21 * 864e5 ? el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Noch offen in dieser Testrunde (2–3 Tage Abstand):" }), open.map(([k, t]) => el("button", { class: "small", onclick: () => startTest(k, 3) }, t))) : null);
   }
   return el("div", { class: "card testdue" },
     el("span", { class: "eyebrow", text: st.last ? "Test fällig" : "Eingangstest" }),
     el("h3", { text: st.last ? "Zeit für deinen " + TEST_MONTHS + "-Monats-Test" : "Miss deinen Startwert" }),
-    el("p", { class: "small-t muted", text: (st.last ? "Dein letzter Test war am " + fdShort(st.last.at).replace(/\.$/, "") + ". " : "") + "Alle " + TEST_MONTHS + " Monate testest du Kraft oder Sprunghöhe. 3RM = schwerstes Gewicht für 3 saubere Wiederholungen (schonender, gut für Einsteiger), 1RM = Maximalversuch mit 1 Wiederholung (für Erfahrene). Bleib am besten bei derselben Variante, dann ist der Vergleich am aussagekräftigsten. So sehen du und dein Trainer schwarz auf weiß, was das Training bringt. Mach den Test ausgeruht, am besten statt eines normalen Trainings." }),
+    el("p", { class: "small-t muted", text: (st.last ? "Dein letzter Test war am " + fdShort(st.last.at).replace(/\.$/, "") + ". " : "") + (sportOf(S.profile) ? "Alle " + TEST_MONTHS + " Monate machst du den Athletiktest und den Krafttest mit 4 Übungen für " + SPORTS[sportOf(S.profile)].label + " (je 3RM = schwerstes Gewicht für 3 saubere Wiederholungen), am besten an zwei verschiedenen Tagen mit 2–3 Tagen Abstand. " : "Alle " + TEST_MONTHS + " Monate testest du Kraft oder Sprunghöhe. 3RM = schwerstes Gewicht für 3 saubere Wiederholungen (schonender, gut für Einsteiger), 1RM = Maximalversuch mit 1 Wiederholung (für Erfahrene). Bleib am besten bei derselben Variante, dann ist der Vergleich am aussagekräftigsten. ") + "So sehen du und dein Trainer schwarz auf weiß, was das Training bringt. Mach den Test ausgeruht, am besten statt eines normalen Trainings." }),
     st.last ? testCompare(st.tests) : null,
     el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Ballsport? Dann Sportart wählen für den passenden Athletiktest" }),
       el("div", { class: "mchips" }, Object.entries(SPORTS).map(([k, o]) => el("button", { class: "toggle", "aria-pressed": String(S.profile && S.profile.sport === k),
         onclick: () => writeProfile({ sport: S.profile && S.profile.sport === k ? "" : k }).then(render) }, o.label)))),
     el("div", { class: "row" },
-      el("button", { class: "primary", onclick: () => startTest("kraft", 3) }, "Krafttest 3RM"),
-      el("button", { class: "primary", onclick: () => startTest("kraft", 1) }, "Krafttest 1RM"),
-      sportOf(S.profile) ? el("button", { class: "primary", onclick: () => startTest("athletik") }, "Athletiktest " + SPORTS[sportOf(S.profile)].label) : null,
-      el("button", { class: sportOf(S.profile) ? null : "primary", onclick: () => startTest("sprung") }, "Sprunghöhentest"),
+      ...(sportOf(S.profile) ? [
+        el("button", { class: "primary", onclick: () => startTest("athletik") }, "Athletiktest " + SPORTS[sportOf(S.profile)].label),
+        el("button", { class: "primary", onclick: () => startTest("kraftsport", 3) }, "Krafttest " + SPORTS[sportOf(S.profile)].label + " (3RM)")] : [
+        el("button", { class: "primary", onclick: () => startTest("kraft", 3) }, "Krafttest 3RM"),
+        el("button", { class: "primary", onclick: () => startTest("kraft", 1) }, "Krafttest 1RM"),
+        el("button", { class: "primary", onclick: () => startTest("sprung") }, "Sprunghöhentest")]),
       el("button", { class: "small ghost", onclick: () => writeProfile({ testSnooze: addDays(dayStart(Date.now()), 7) }).then(() => { toast("Erinnerung in einer Woche"); render(); }) }, "In 1 Woche erinnern")));
 }
 function startTest(kind, rm) {
-  const nm = kind === "sprung" ? "Sprunghöhentest" : kind === "athletik" ? "Athletiktest " + SPORTS[sportOf(S.profile)].label : "Krafttest " + rm + "RM";
+  const sp = sportOf(S.profile);
+  const nm = kind === "sprung" ? "Sprunghöhentest" : kind === "athletik" ? "Athletiktest " + SPORTS[sp].label : kind === "kraftsport" ? "Krafttest " + SPORTS[sp].label + " 3RM" : "Krafttest " + rm + "RM";
   const steps = rm === 1 ? "Aufwärmen (W) z. B. 10 × 50 %, 5 × 70 %, 3 × 80 %, 1 × 90 %. Dann Einzelversuche (je 1 Wdh.) mit 3–5 min Pause steigern, bis kein sauberer Versuch mehr geht. Höchstens 3 Versuche über 90 %."
     : "Aufwärmen (W) z. B. 10 × 50 %, 5 × 70 %, 3 × 80 %. Dann Sätze mit 3 Wiederholungen und 3–4 min Pause steigern, bis keine 3 sauberen Wdh. mehr gehen. Höchstens 3 schwere Versuche.";
   const ex = kind === "sprung"
@@ -860,6 +891,10 @@ function startTest(kind, rm) {
     : kind === "athletik"
     ? [{ name: JUMP_NAME, target: "3 Versuche", unit: "cm", info: JUMP_INFO, sets: [0, 1, 2].map(() => ({ kg: "", reps: "", rir: "", cm: "" })) },
        ...SPORTS[sportOf(S.profile)].tests.map(t => ({ name: t.name, target: t.n + " Versuche", unit: t.unit, info: t.info, sets: Array.from({ length: t.n }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }))]
+    : kind === "kraftsport"
+    ? SPORT_LIFTS[sp].map(l => ({ name: l.name, rm: 3, target: l.cat + " · 3RM" + (l.bw ? " (Zusatzgewicht)" : ""), goalReps: 3,
+        info: l.why + " " + steps + " Gewertet wird das schwerste " + (l.bw ? "Zusatzgewicht" : "Gewicht") + " mit 3 sauberen Wiederholungen." + (l.bw ? " Nur Körpergewicht = 0 kg eintragen." : "") + " Nur mit sauberer Technik und ohne Schmerz.",
+        sets: [true, true, true, false, false, false].map(w => ({ kg: "", reps: "", rir: "", w, tReps: w ? null : 3 })) }))
     : TEST_LIFTS.map(n => ({ name: n, rm, target: "Aufwärmen, dann " + rm + "RM", goalReps: rm,
         info: steps + " Gewertet wird das schwerste Gewicht mit " + (rm === 1 ? "1 sauberen Wiederholung" : "3 sauberen Wiederholungen") + ". Nur mit sauberer Technik, ohne Schmerz und bei Bank und Kniebeuge mit Sicherung (Partner oder Ablagen).",
         sets: [true, true, true, ...(rm === 1 ? [true] : []), false, false, false].map(w => ({ kg: "", reps: "", rir: "", w, tReps: w ? null : rm })) }));
