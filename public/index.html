@@ -245,6 +245,8 @@ details.more[open] > summary { margin-bottom: 8px; }
 .sets tr.warm input { background: transparent; border-style: dashed; }
 select.need { border-color: var(--accent); }
 .sets input.hit { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.testdue { border-color: var(--accent); }
+.testres { display: flex; flex-direction: column; gap: 4px; font-size: .92rem; }
 .rir-sug.up { background: var(--ok-bg); color: var(--ok); }
 .daystrip { display: grid; gap: 4px; }
 .dstep { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 54px; font-size: .7rem; font-weight: 500; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
@@ -303,7 +305,7 @@ img { max-width: 100%; }
 <div id="authbox"></div>
 
 
-<div id="app" hidden><div class="wrap"><h1>Trainings-Tracker</h1><p class="muted">Wird geladen …</p></div></div>
+<div id="app" hidden><div class="wrap"><h1>JV Coaching</h1><p class="muted">Wird geladen …</p></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <datalist id="exlist">
   <option value="Bankdrücken"></option><option value="Schrägbankdrücken"></option><option value="Kurzhantel-Bankdrücken"></option><option value="Dips"></option><option value="Liegestütze"></option>
@@ -723,13 +725,13 @@ function go(tab) { ui.tab = tab; ui.screen = null; render(); window.scrollTo(0, 
 function render() {
   if (ui.screen === "wizard" || ui.screen === "session" || ui.screen === "rules" || ui.screen === "program") return;
   const w = el("div", { class: "wrap" });
-  if (S.mode === "loading") { w.append(el("h1", { text: "Trainings-Tracker" }), el("p", { class: "muted", text: "Wird geladen …" })); app.replaceChildren(w); return; }
+  if (S.mode === "loading") { w.append(el("h1", { text: "JV Coaching" }), el("p", { class: "muted", text: "Wird geladen …" })); app.replaceChildren(w); return; }
   if (S.mode === "none") {
-    w.append(el("h1", { text: "Trainings-Tracker" }), el("div", { class: "empty" }, el("h2", { text: "Anmeldung nötig" }),
+    w.append(el("h1", { text: "JV Coaching" }), el("div", { class: "empty" }, el("h2", { text: "Anmeldung nötig" }),
       el("p", { text: "Melde dich an. Deine Pläne und Trainings werden in deinem Konto gespeichert, damit dein Trainer sie sehen kann." })));
     app.replaceChildren(w); return;
   }
-  if (!S.profileLoaded) { w.append(el("h1", { text: "Trainings-Tracker" }), el("p", { class: "muted", text: "Daten werden geladen …" })); if (S.note) w.append(el("div", { class: "note", text: S.note })); app.replaceChildren(w); return; }
+  if (!S.profileLoaded) { w.append(el("h1", { text: "JV Coaching" }), el("p", { class: "muted", text: "Daten werden geladen …" })); if (S.note) w.append(el("div", { class: "note", text: S.note })); app.replaceChildren(w); return; }
   if (!S.profile && !S.owner) { renderOnboarding(w); app.replaceChildren(w); return; }
 
   const tabs = S.owner
@@ -737,7 +739,7 @@ function render() {
     : [["train", "Training"], ["plans", "Pläne"], ["history", "Verlauf"]];
   w.append(el("header", { class: "top" }, el("div", { class: "mark" },
     el("span", { class: "eyebrow", text: S.owner ? "Trainer-Ansicht" : (S.profile && S.profile.name ? "Hallo " + S.profile.name : "Dein Training") }),
-    el("h1", { text: "Trainings-Tracker" }))));
+    el("h1", { text: "JV Coaching" }))));
   w.append(el("nav", { class: "tabs" }, tabs.map(([k, l]) => el("button", { "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, l))));
   if (S.note) w.append(el("div", { class: "note", text: S.note }));
   if (S.owner && !S.profile && ["train", "plans", "history"].includes(ui.tab)) { renderOnboarding(w, true); app.replaceChildren(w); return; }
@@ -755,7 +757,7 @@ function render() {
 function renderOnboarding(w, coachSelf) {
   const st = { name: "", goal: "" };
   const err = el("span", { class: "err" });
-  if (!coachSelf) w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: "Willkommen" }), el("h1", { text: "Trainings-Tracker" }))));
+  if (!coachSelf) w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: "Willkommen" }), el("h1", { text: "JV Coaching" }))));
   w.append(el("div", { class: "card" },
     el("h2", { text: coachSelf ? "Eigenes Profil zum Testen" : "Kurz zu dir" }),
     el("p", { class: "muted", text: coachSelf ? "Lege ein Profil an, um die Kunden-Ansicht selbst auszuprobieren. Es erscheint dann auch in deiner Kundenliste." : "Dein Trainer sieht deinen Namen, deine Pläne und deine Trainings." }),
@@ -778,6 +780,70 @@ function cycleProgress(p, sessions, now) {
   const start = addDays(dayStart(now), -idx);
   return { idx, C, start, done: sessions.filter(t => t >= start).length, target: p.tpc || (p.days ? p.days.filter(d => !d.rest).length : Math.round(p.freq * C / 7)) };
 }
+/* ---------- 3-month tests (strength / jump height); a Kraftblock contains its own tests ---------- */
+const TEST_MONTHS = 3;
+const TEST_LIFTS = ["Kniebeuge", "Bankdrücken", "Kreuzheben"];
+const JUMP_NAME = "Sprungkrafttest: Countermovement Jump";
+const isTestLog = l => !!l.test || (l.exercises || []).some(x => /neues 1RM|^Sprungkrafttest/.test(x.name) && x.sets.length);
+const addMonths = (t, m) => { const d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); };
+/* best tested value per item of one log: { "Kniebeuge · 3RM": { v, unit } } (like is compared with like) */
+function testResults(l) {
+  const out = {};
+  for (const x of (l.exercises || [])) {
+    if (/^Sprungkrafttest/.test(x.name)) { const b = Math.max(0, ...x.sets.map(q => q.cm || 0)); if (b) out["Sprunghöhe"] = { v: b, unit: "cm" }; continue; }
+    const rm = x.rm || (/neues 1RM/.test(x.name) ? 1 : null);
+    if (!rm) continue;
+    const lift = TEST_LIFTS.find(n => x.name.startsWith(n)) || (/^Deadlift/.test(x.name) ? "Kreuzheben" : x.name.replace(/: neues 1RM.*/, ""));
+    const b = Math.max(0, ...x.sets.filter(q => !q.w && q.reps >= rm && q.kg > 0).map(q => q.kg));
+    if (b) out[lift + " · " + rm + "RM"] = { v: b, unit: "kg" };
+  }
+  return out;
+}
+function testStatus(logs, profile) {
+  const tests = logs.filter(isTestLog).sort((a, b) => b.at - a.at), last = tests[0] || null;
+  const due = last ? addMonths(dayStart(last.at), TEST_MONTHS) : null, snooze = (profile && profile.testSnooze) || 0;
+  return { tests, last, due, isDue: (!last || Date.now() >= due) && Date.now() >= snooze };
+}
+function testCompare(tests) {
+  if (!tests.length) return null;
+  const cur = testResults(tests[0]), prev = {};
+  for (const l of tests.slice(1)) for (const [k, r] of Object.entries(testResults(l))) if (!prev[k]) prev[k] = { ...r, at: l.at };
+  const rows = Object.entries(cur).map(([k, r]) => {
+    const p = prev[k], d = p ? r.v - p.v : null;
+    return el("div", { class: "between num" }, el("span", { text: k }),
+      el("span", {}, el("b", { text: fmtNum(r.v) + " " + r.unit }), p ? el("span", { class: d >= 0 ? "" : "muted", style: d > 0 ? "color:var(--ok);font-weight:600" : null, text: "  " + (d > 0 ? "+" : d < 0 ? "−" : "±") + fmtNum(Math.abs(Math.round(d * 10) / 10)) + " " + r.unit + " seit " + fdShort(p.at) }) : null));
+  });
+  return rows.length ? el("div", { class: "testres" }, rows) : null;
+}
+function testCard(forCoach) {
+  const st = testStatus(S.logs, S.profile);
+  if (!st.isDue) {
+    if (!st.last) return null;
+    return el("div", { class: "card" }, el("div", { class: "between" }, el("span", { class: "eyebrow", text: "Letzter Test · " + fdShort(st.last.at) }), el("span", { class: "muted small-t", text: "nächster ab " + fdShort(st.due) })), testCompare(st.tests));
+  }
+  return el("div", { class: "card testdue" },
+    el("span", { class: "eyebrow", text: st.last ? "Test fällig" : "Eingangstest" }),
+    el("h3", { text: st.last ? "Zeit für deinen " + TEST_MONTHS + "-Monats-Test" : "Miss deinen Startwert" }),
+    el("p", { class: "small-t muted", text: (st.last ? "Dein letzter Test war am " + fdShort(st.last.at).replace(/\.$/, "") + ". " : "") + "Alle " + TEST_MONTHS + " Monate testest du Kraft oder Sprunghöhe. 3RM = schwerstes Gewicht für 3 saubere Wiederholungen (schonender, gut für Einsteiger), 1RM = Maximalversuch mit 1 Wiederholung (für Erfahrene). Bleib am besten bei derselben Variante, dann ist der Vergleich am aussagekräftigsten. So sehen du und dein Trainer schwarz auf weiß, was das Training bringt. Mach den Test ausgeruht, am besten statt eines normalen Trainings." }),
+    st.last ? testCompare(st.tests) : null,
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => startTest("kraft", 3) }, "Krafttest 3RM"),
+      el("button", { class: "primary", onclick: () => startTest("kraft", 1) }, "Krafttest 1RM"),
+      el("button", { class: "primary", onclick: () => startTest("sprung") }, "Sprunghöhentest"),
+      el("button", { class: "small ghost", onclick: () => writeProfile({ testSnooze: addDays(dayStart(Date.now()), 7) }).then(() => { toast("Erinnerung in einer Woche"); render(); }) }, "In 1 Woche erinnern")));
+}
+function startTest(kind, rm) {
+  const nm = kind === "sprung" ? "Sprunghöhentest" : "Krafttest " + rm + "RM";
+  const steps = rm === 1 ? "Aufwärmen (W) z. B. 10 × 50 %, 5 × 70 %, 3 × 80 %, 1 × 90 %. Dann Einzelversuche (je 1 Wdh.) mit 3–5 min Pause steigern, bis kein sauberer Versuch mehr geht. Höchstens 3 Versuche über 90 %."
+    : "Aufwärmen (W) z. B. 10 × 50 %, 5 × 70 %, 3 × 80 %. Dann Sätze mit 3 Wiederholungen und 3–4 min Pause steigern, bis keine 3 sauberen Wdh. mehr gehen. Höchstens 3 schwere Versuche.";
+  const ex = kind === "sprung"
+    ? [{ name: JUMP_NAME, target: "3 Versuche", unit: "cm", info: "Kurz aufwärmen (5 min locker, ein paar Hocksprünge). Dann 3 Sprünge mit voller Kraft, Hände an der Hüfte, 1 min Pause dazwischen. Messen mit Sprungmatte/App oder Jump-and-Reach an der Wand (Reichhöhe im Stand abziehen). Der beste Versuch zählt.", sets: [0, 1, 2].map(() => ({ kg: "", reps: "", rir: "", cm: "" })) }]
+    : TEST_LIFTS.map(n => ({ name: n, rm, target: "Aufwärmen, dann " + rm + "RM", goalReps: rm,
+        info: steps + " Gewertet wird das schwerste Gewicht mit " + (rm === 1 ? "1 sauberen Wiederholung" : "3 sauberen Wiederholungen") + ". Nur mit sauberer Technik, ohne Schmerz und bei Bank und Kniebeuge mit Sicherung (Partner oder Ablagen).",
+        sets: [true, true, true, ...(rm === 1 ? [true] : []), false, false, false].map(w => ({ kg: "", reps: "", rir: "", w, tReps: w ? null : rm })) }));
+  ui.ses = { planId: "test", planName: "Test", test: kind, dayIdx: -1, dayName: nm, at: Date.now(), exercises: ex, note: "" };
+  openSession();
+}
 function renderTrain(w) {
   const plan = activePlan();
   const sessions = (S.profile && S.profile.sessions) || [];
@@ -792,6 +858,7 @@ function renderTrain(w) {
   const draft = lsGet("tt-session-" + S.uid, null);
   if (draft && draft.planId) w.append(el("div", { class: "card" }, el("div", { class: "between" }, el("strong", { text: "Unterbrochenes Training: " + draft.dayName }), el("span", { class: "muted small-t", text: "gestartet " + fdate(draft.at) + " " + ftime(draft.at) })),
     el("div", { class: "row" }, el("button", { class: "primary", onclick: () => { ui.ses = draft; openSession(); } }, "Fortsetzen"), el("button", { class: "ghost danger", onclick: () => { lsSet("tt-session-" + S.uid, null); render(); } }, "Verwerfen"))));
+  const tc = testCard(); if (tc && testStatus(S.logs, S.profile).isDue) w.append(tc);
 
   const cycCal = isCycle(plan) && !!plan.anchor;
   let done, target, label, sub;
@@ -844,6 +911,7 @@ function renderTrain(w) {
     w.append(el("div", { class: "daypick" }, plan.days.map((d, i) => d.rest ? null : el("button", { class: i === nextIdx ? "next" : null, onclick: () => startSession(plan, i) },
       el("strong", { text: d.name }), el("span", { text: (i === nextIdx ? "Als Nächstes dran · " : "") + d.exercises.length + " Übungen" }), el("span", { text: d.muscles.join(", ") })))));
   }
+  if (tc && !testStatus(S.logs, S.profile).isDue) { w.append(el("h2", { text: "Dein Fortschritt" }), tc); }
   if (S.logs.length) { w.append(el("h2", { text: "Zuletzt" })); renderHistory(w, S.logs.slice(0, 3), false); }
 }
 async function shiftPlan(plan, by) {
@@ -1835,14 +1903,15 @@ function renderSession() {
     el("button", { class: "primary", onclick: async () => {
       const exercises = s.exercises.map(x => x.unit === "cm"
         ? { name: x.name, target: x.target, unit: "cm", sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => ({ kg: null, reps: 1, cm: v })) }
-        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}) });
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}) });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Sprung in cm ein."; return; }
-      const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: Date.now(), note: (s.note || "").trim(), exercises };
+      const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}) };
       const ok = await write("log", () => S.db.doc(me() + "/logs/" + rid("l")).set(log));
       if (!ok) return;
-      await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at });
+      const isT = isTestLog(log);
+      await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}) });
       lsSet("tt-session-" + S.uid, null); ui.ses = null; ui.screen = null; ui.tab = "train";
-      toast("Training gespeichert"); render(); window.scrollTo(0, 0);
+      toast(s.test ? "Test gespeichert" : "Training gespeichert"); render(); window.scrollTo(0, 0);
     } }, "Training speichern"))));
   app.replaceChildren(w);
 }
@@ -1862,6 +1931,7 @@ function renderHistory(w, logs, withTitle) {
       el("span", { class: "muted small-t", text: sets + " Sätze" + (volume(l) ? " · " + kgfmt(volume(l)) : "") })));
     if (open) li.append(el("div", { class: "logd" },
       (l.exercises || []).filter(x => x.sets.length).map(x => el("div", {}, el("strong", { text: x.name + ": " }), x.sets.map(setTxt).join(" · ") + (x.unit === "cm" && x.sets.length ? " (Bestwert " + fmtNum(Math.max(...x.sets.map(q => q.cm))) + " cm)" : ""))),
+      isTestLog(l) && Object.keys(testResults(l)).length ? el("div", {}, el("strong", { text: "Testergebnis: " }), Object.entries(testResults(l)).map(([k, r]) => k + " " + fmtNum(r.v) + " " + r.unit).join(" · ")) : null,
       l.end ? el("div", { class: "muted", text: "Dauer " + Math.round((l.end - l.at) / 60000) + " min" }) : null,
       l.note ? el("div", { class: "muted", text: "Notiz: " + l.note }) : null));
     ul.append(li);
@@ -1885,11 +1955,12 @@ function renderClients(w) {
     box.append(el("button", { class: "card client", onclick: () => openClient(c) },
       el("div", {}, el("div", { class: "nm", text: c.name || "Ohne Namen" }),
         el("div", { class: "meta num" }, a ? el("span", {}, el("b", { text: isCycle(a) ? "⌀ " + fn(a.freq) + "×" : a.freq + "×" }), " / Woche") : el("span", { text: "Noch kein Plan" }), a ? el("span", { text: a.splitLabel }) : null, c.goal ? el("span", { text: c.goal }) : null,
-          el("span", { text: c.lastAt ? "zuletzt " + fdate(c.lastAt) : "noch kein Training" }))),
+          el("span", { text: c.lastAt ? "zuletzt " + fdate(c.lastAt) : "noch kein Training" }), el("span", { text: c.lastTestAt ? "Test " + fdShort(c.lastTestAt) : "noch kein Test" }))),
       el("div", { class: "chips", style: "justify-content:flex-end" },
         a ? (isCycle(a) && a.anchor ? (() => { const cp = cycleProgress(a, c.sessions || [], Date.now()); return el("span", { class: "chip " + (cp.done >= cp.target ? "ok" : ""), text: "Zyklus " + cp.done + "/" + cp.target + " · Tag " + (cp.idx + 1) + "/" + cp.C }); })()
           : el("span", { class: "chip " + (wk >= targetOf(a) ? "ok" : ""), text: "Woche " + wk + "/" + (isCycle(a) ? "≈" : "") + targetOf(a) })) : null,
-        a && a.issues && a.issues.length ? el("span", { class: "chip warn", text: "Split-Hinweis" }) : null)));
+        a && a.issues && a.issues.length ? el("span", { class: "chip warn", text: "Split-Hinweis" }) : null,
+        a && a.mode !== "program" && c.lastTestAt && Date.now() >= addMonths(dayStart(c.lastTestAt), TEST_MONTHS) ? el("span", { class: "chip warn", text: "Test fällig" }) : null)));
   }
   w.append(el("p", { class: "muted small-t", text: list.length + " Kunde" + (list.length > 1 ? "n" : "") + " · sortiert nach letztem Training" }), box);
 }
@@ -1917,6 +1988,11 @@ function renderClient(w) {
     el("div", { class: "weeks", role: "img", "aria-label": "Einheiten pro Woche: " + counts.join(", ") }, counts.map((n, i) => el("div", { class: "w" + (target && n < target && i < W - 1 ? " short" : "") },
       el("span", { class: "num", text: String(n) }), el("i", { style: "height:" + (n / max * 46).toFixed(0) + "px" }), el("span", { text: i === W - 1 ? "jetzt" : "−" + (W - 1 - i) })))),
     el("p", { class: "muted small-t", text: "Orange: Ziel nicht erreicht (aktuelle Woche ausgenommen)." })));
+  { const ts = testStatus(cl.logs, c), isProg = a && a.mode === "program";
+    w.append(el("h2", { text: "Tests (alle " + TEST_MONTHS + " Monate)" }),
+      el("div", { class: "card" }, el("div", { class: "between" }, el("span", { class: "eyebrow", text: ts.last ? "Letzter Test · " + fdShort(ts.last.at) : "Noch kein Test" }),
+        el("span", { class: "chip " + (isProg ? "" : ts.last && Date.now() < ts.due ? "ok" : "warn"), text: isProg ? "Im Kraftblock enthalten" : ts.last && Date.now() < ts.due ? "nächster ab " + fdShort(ts.due) : "fällig" })),
+        testCompare(ts.tests) || el("p", { class: "muted small-t", text: "Der Kunde wird in der App an den Kraft- bzw. Sprunghöhentest erinnert." }))); }
   w.append(el("h2", { text: "Pläne" }));
   if (!cl.plans.length) w.append(el("p", { class: "muted", text: "Noch kein Plan angelegt." }));
   w.append(el("div", {}, el("button", { class: "small", onclick: () => openProgram(null, { id: c.id, name: c.name }) }, "+ Kraftblock für " + (c.name || "Kunden") + " erstellen")));
