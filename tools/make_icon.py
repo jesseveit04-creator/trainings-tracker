@@ -59,15 +59,21 @@ def arc_path(font_file, text, size, radius, bottom=False, tracking=0):
 
 
 c = 256
+TXT = arc_path(FONT, "JV", 108, 92, tracking=-22) + arc_path(FONT2, "Coaching", 52, 162, bottom=True, tracking=1)
+EXTRUDE = "".join(f'<use href="#txt" fill="#164430" transform="translate({i*0.8:.1f} {i*0.8:.1f})"/>' for i in range(5, 0, -1))
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <rect width="512" height="512" fill="{BG}"/>
 <circle cx="{c}" cy="{c}" r="202" fill="{PLATE}"/>
 <circle cx="{c}" cy="{c}" r="186" fill="none" stroke="{RIM}" stroke-width="3"/>
-<circle cx="{c}" cy="{c}" r="166" fill="none" stroke="{RIM}" stroke-width="3"/>
 <circle cx="{c}" cy="{c}" r="62" fill="{HUB}" stroke="{RIM}" stroke-width="3"/>
 <circle cx="{c}" cy="{c}" r="44" fill="none" stroke="{RIM}" stroke-width="3"/>
 <circle cx="{c}" cy="{c}" r="26" fill="{BG}"/>
-<g fill="{GREEN}">{arc_path(FONT, "JV", 80, 98, tracking=-10)}{arc_path(FONT2, "Coaching", 42, 150, bottom=True, tracking=2)}</g>
+<defs><g id="txt">{TXT}</g>
+<linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f9a6c"/><stop offset="1" stop-color="{GREEN}"/></linearGradient></defs>
+<use href="#txt" fill="#000" opacity=".18" transform="translate(5 8)"/>
+{EXTRUDE}
+<use href="#txt" fill="#ffffff" transform="translate(-1.2 -1.2)"/>
+<use href="#txt" fill="url(#face)"/>
 </svg>
 '''
 pathlib.Path(__file__).resolve().parent.parent.joinpath("public/icon.svg").write_text(svg)
