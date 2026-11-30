@@ -246,6 +246,8 @@ details.more[open] > summary { margin-bottom: 8px; }
 select.need { border-color: var(--accent); }
 .sets input.hit { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
 .testdue { border-color: var(--accent); }
+.startcard { border-color: var(--accent); }
+button.big { width: 100%; padding: 14px 16px; font-size: 1.05rem; }
 .testres { display: flex; flex-direction: column; gap: 4px; font-size: .92rem; }
 .rir-sug.up { background: var(--ok-bg); color: var(--ok); }
 .daystrip { display: grid; gap: 4px; }
@@ -711,7 +713,9 @@ async function init() {
   const fresh = snap => { if (!snap.metadata.fromCache) { clearTimeout(t); S.note = ""; } };
   const fail = e => { clearTimeout(t); S.note = "Daten konnten nicht geladen werden (" + ((e && e.code) || "Fehler") + "). Lade die Seite später neu."; S.profileLoaded = S.clientsLoaded = true; render(); };
   db.doc("config/rules").onSnapshot(s => { fresh(s); S.rules = s.exists ? { ...clone(DEFAULT_RULES), ...clone(s.data()) } : clone(DEFAULT_RULES); S.rulesLoaded = true; render(); }, fail);
-  db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null; S.profileLoaded = true; render(); }, fail);
+  db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null;
+    if (!S.profileLoaded && owner && ui.autoTab && S.profile && S.profile.active) ui.tab = "train";
+    S.profileLoaded = true; render(); }, fail);
   db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); render(); }, fail);
   db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); render(); }, fail);
   if (owner) db.collection("clients").onSnapshot(s => { fresh(s); S.clients = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.clientsLoaded = true; render(); }, fail);
@@ -719,8 +723,8 @@ async function init() {
 
 /* ---------- ui state ---------- */
 const app = document.getElementById("app");
-const ui = { tab: "train", screen: null, wz: null, ses: null, rulesDraft: null, client: null, openLog: null, delArm: {} };
-function go(tab) { ui.tab = tab; ui.screen = null; render(); window.scrollTo(0, 0); }
+const ui = { tab: "train", autoTab: true, screen: null, wz: null, ses: null, rulesDraft: null, client: null, openLog: null, delArm: {} };
+function go(tab) { ui.autoTab = false; ui.tab = tab; ui.screen = null; render(); window.scrollTo(0, 0); }
 
 function render() {
   if (ui.screen === "wizard" || ui.screen === "session" || ui.screen === "rules" || ui.screen === "program") return;
@@ -1761,6 +1765,28 @@ async function saveProgram() {
 }
 
 /* ---------- Kraftblock in training and plan lists ---------- */
+/* the session to do now: today's if open, else the first open one of the current week/cycle (catch-up), else the next one */
+function progCurrent(plan, cur, done) {
+  const W = plan.weeks.length, today = dayStart(Date.now()), dt = (wi, s) => addDays(plan.anchor, wOff(plan.weeks, wi) + s.wd);
+  if (cur >= W) return null;
+  const from = Math.max(0, cur);
+  if (cur >= 0) { const si = plan.weeks[cur].sessions.findIndex((s, k) => dt(cur, s) === today && !done(cur, k)); if (si >= 0) return { wi: cur, si, date: today }; }
+  for (let wi = from; wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) if (!done(wi, si)) return { wi, si, date: dt(wi, ss[si]) }; }
+  return null;
+}
+function progStartCard(plan, cur, done) {
+  const draft = lsGet("tt-session-" + S.uid, null);
+  if (draft && draft.planId === plan.id) return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: "Unterbrochenes Training" }), el("h2", { text: draft.dayName }),
+    el("span", { class: "muted small-t", text: "gestartet " + fdate(draft.at) + " " + ftime(draft.at) }),
+    el("div", { class: "row" }, el("button", { class: "primary big", onclick: () => { ui.ses = draft; openSession(); } }, "Training fortsetzen"), el("button", { class: "ghost danger", onclick: () => { lsSet("tt-session-" + S.uid, null); render(); } }, "Verwerfen")));
+  const c = progCurrent(plan, cur, done);
+  if (!c) return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: "Kraftblock abgeschlossen" }), el("p", { class: "muted", text: "Alle Einheiten sind erledigt. Leg einen neuen Plan oder Kraftblock an." }));
+  const wk = plan.weeks[c.wi], s = wk.sessions[c.si], today = dayStart(Date.now());
+  const when = c.date === today ? "Heute" : c.date < today ? "Nachholen (geplant " + fdShort(c.date) + ")" : "Nächstes Training: " + fdShort(c.date);
+  return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: when + " · " + wkName(wk, c.wi) }), el("h2", { text: s.name }),
+    el("span", { class: "muted small-t", text: wk.label + " · " + s.ex.length + " Übungen" }),
+    el("button", { class: "primary big", onclick: () => startProgramSession(plan, c.wi, c.si) }, "Training starten"));
+}
 function progWeekIdx(p, t) {
   const d = daysBetween(dayStart(p.anchor), t);
   if (d < 0) return -1;
@@ -1773,6 +1799,7 @@ function renderProgramTrain(w, plan) {
   if (ui.pwPlan !== plan.id) { ui.pwPlan = plan.id; ui.pw = Math.max(0, Math.min(W - 1, cur)); }
   const v = ui.pw, wk = plan.weeks[v];
   const done = (wi, si) => S.logs.find(l => l.planId === plan.id && l.dayIdx === wi * 100 + si);
+  w.append(progStartCard(plan, cur, done));
   w.append(el("div", { class: "card" },
     el("div", { class: "between" }, el("span", { class: "eyebrow", text: cur < 0 ? "Startet am " + fdShort(plan.anchor) : cur >= W ? "Kraftblock abgeschlossen" : wkName(plan.weeks[cur], cur) + " von " + W }), el("span", { class: "muted small-t", text: plan.name })),
     el("h2", { text: cur >= 0 && cur < W ? plan.weeks[cur].label : P_GOALS[plan.cfg.goal].label }),
@@ -1817,7 +1844,7 @@ function rirFor(x, wk, c) {
 }
 function startProgramSession(plan, wi, si) {
   const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
-  ui.ses = { planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: "W" + (wi + 1) + " · " + s.name, at: Date.now(),
+  ui.ses = { planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
     exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg); const e = { name: x.name, target: x.sets + " × " + x.reps, info: exInfo(x, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
       sets: Array.from({ length: Math.max(1, Math.min(12, parseInt(x.sets, 10) || 1)) }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }; e.sug = nextSug(e); return e; }), note: "" };
   openSession();
