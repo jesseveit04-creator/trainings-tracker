@@ -1,0 +1,2128 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trainings-Tracker</title>
+<meta name="theme-color" content="#1f5a43">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Training">
+<style>
+/* Layout: one calm column; palette from one family: dark green, green, turquoise, beige */
+:root {
+  --bg: #f4efe4;          /* beige */
+  --surface: #fbf8f1;
+  --field: #f0eadc;
+  --line: #ddd4c1;
+  --ink: #1d3a2f;         /* dark green */
+  --muted: #5f6d62;
+  --accent: #1f5a43;      /* dark green: primary actions */
+  --accent-ink: #fbf8f1;
+  --ok: #3b8a5c;          /* green */
+  --ok-bg: #e2eedf;
+  --teal: #2a8c82;        /* turquoise */
+  --teal-bg: #dcefeb;
+  --warn: #8f6a2a;        /* deep beige */
+  --warn-bg: #efe4cc;
+  --danger: #9b3e31;
+  --f-display: "Inter", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #13201a; --surface: #1a2a22; --field: #16241d; --line: #2c4036; --ink: #ece5d6; --muted: #a3b0a4;
+  --accent: #7cc49a; --accent-ink: #10231a; --ok: #6fbf8f; --ok-bg: #1b3328; --teal: #5cc3b6; --teal-bg: #163330;
+  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #13201a; --surface: #1a2a22; --field: #16241d; --line: #2c4036; --ink: #ece5d6; --muted: #a3b0a4;
+  --accent: #7cc49a; --accent-ink: #10231a; --ok: #6fbf8f; --ok-bg: #1b3328; --teal: #5cc3b6; --teal-bg: #163330;
+  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 20px 130px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 650; letter-spacing: -.01em; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; }
+.eyebrow { font-size: .78rem; color: var(--muted); font-weight: 500; }
+.muted { color: var(--muted); }
+.small-t { font-size: .88rem; }
+.num { font-variant-numeric: tabular-nums; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spacer { flex: 1; }
+.between { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 9px 14px; font-weight: 600; min-height: 42px; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary:hover { filter: brightness(1.08); }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.ghost:hover { color: var(--ink); border-color: var(--line); }
+button.danger { color: var(--danger); }
+button.small { min-height: 34px; padding: 5px 10px; font-size: .9rem; }
+button[disabled] { opacity: .45; cursor: default; }
+
+header.top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+header.top .mark { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); padding: 8px 12px; min-height: 40px; font-size: .95rem; font-weight: 500; }
+nav.tabs button[aria-current=page] { color: var(--ink); border-bottom-color: var(--accent); }
+.note { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 10px 12px; font-size: .92rem; color: var(--muted); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card h3 { overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .8rem; padding: 2px 8px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; font-weight: 600; }
+.chip.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; font-weight: 600; }
+.chip.acc { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.empty { border: 2px dashed var(--line); border-radius: var(--r); padding: 26px 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.empty p { max-width: 48ch; color: var(--muted); }
+
+label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 600; color: var(--muted); min-width: 0; }
+input, textarea, select { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; }
+textarea { resize: vertical; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* numbered setup sections */
+.sec { display: grid; grid-template-columns: 2.4rem 1fr; gap: 12px; }
+.sec > .no { font-weight: 600; font-size: 1.1rem; color: var(--teal); line-height: 1.6; }
+.sec > div { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.req { color: var(--accent); }
+.freq { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.freq button { font-family: var(--f-display); font-size: 1.5rem; min-height: 56px; padding: 4px; }
+.toggle[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.tpl { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; font-weight: 600; }
+.tpl span { font-weight: 400; font-size: .82rem; color: inherit; opacity: .8; }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mchips button { min-height: 32px; padding: 3px 10px; font-size: .88rem; border-radius: 99px; font-weight: 500; }
+.day { border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--field); }
+.eval { border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.eval.good { background: var(--ok-bg); }
+.eval.bad { background: var(--warn-bg); }
+.eval ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+.eval .title { font-weight: 600; }
+.eval.good .title { color: var(--ok); } .eval.bad .title { color: var(--warn); }
+.sugg { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.check { flex-direction: row; align-items: flex-start; gap: 8px; color: var(--ink); font-weight: 500; font-size: .95rem; }
+.check input { width: auto; margin-top: 3px; }
+.ex { display: grid; grid-template-columns: 1fr 4.2rem 6.4rem auto; gap: 6px; align-items: end; }
+@media (max-width: 520px) { .ex { grid-template-columns: 1fr 4rem 5rem auto; } }
+
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); z-index: 5;
+  padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar .inner { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.err { color: var(--danger); font-size: .9rem; }
+
+/* logging */
+.sets { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sets th { text-align: left; font-size: .75rem; color: var(--muted); font-weight: 600; padding: 4px 4px; }
+.sets td { padding: 4px; vertical-align: middle; }
+.sets td:first-child { width: 2.2rem; font-family: var(--f-display); font-size: 1.2rem; font-weight: 700; color: var(--muted); }
+.sets input { text-align: center; padding: 8px 4px; }
+.sets tr.done td:first-child { color: var(--ok); }
+.last { font-size: .85rem; color: var(--muted); }
+.daypick { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.daypick button { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 12px; }
+.daypick button span { font-weight: 400; font-size: .82rem; color: var(--muted); }
+.daypick button.next { border: 2px solid var(--accent); }
+
+.log { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.log > li { border-bottom: 1px solid var(--line); }
+.log > li > button { width: 100%; border: 0; border-radius: 0; background: transparent; display: grid; grid-template-columns: 6.8rem 1fr auto; gap: 10px; text-align: left; padding: 10px 2px; font-weight: 400; align-items: baseline; }
+.log > li > button > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .log > li > button { grid-template-columns: 5.6rem 1fr; } .log > li > button > span:last-child { grid-column: 2; } }
+.logd { padding: 4px 2px 14px; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
+.logd div { overflow-wrap: anywhere; }
+
+.weeks { display: flex; gap: 6px; align-items: flex-end; height: 70px; }
+.weeks .w { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; justify-content: flex-end; min-width: 0; }
+.weeks .w i { display: block; width: 100%; max-width: 34px; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.weeks .w.short i { background: var(--warn); }
+.weeks .w span { font-size: .72rem; color: var(--muted); }
+.clients { display: flex; flex-direction: column; gap: 10px; }
+.client { text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 14px; font-weight: 400; }
+.client > div { min-width: 0; }
+.client .nm { font-family: var(--f-display); font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
+.big { font-size: 1.7rem; font-weight: 650; line-height: 1; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; z-index: 20; max-width: calc(100% - 32px); font-size: .95rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* day-by-day builder */
+.slots { display: flex; flex-direction: column; gap: 8px; }
+.slot { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.slot.active { border: 2px solid var(--accent); }
+.slot-row { display: grid; grid-template-columns: 6.2rem 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; }
+.slot-row > div { min-width: 0; }
+.slot-day { font-family: var(--f-display); font-weight: 700; font-size: .95rem;  }
+.slot-sel { font-weight: 600; overflow-wrap: anywhere; }
+.slot-sel.rest { color: var(--muted); font-weight: 500; }
+.slot-sel.open { color: var(--muted); font-weight: 400; font-style: italic; }
+.slot-mus { font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 520px) { .slot-row { grid-template-columns: 4.2rem 1fr auto; } }
+.picker { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--field); border-radius: 0 0 var(--r) var(--r); }
+.opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.opt { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
+.opt small { font-weight: 400; font-size: .8rem; color: var(--muted); }
+.opt.best { border: 2px solid var(--accent); }
+.opt.best::before { content: "Beste Wahl"; font-size: .7rem; color: var(--accent); font-weight: 700; }
+.opt.no { opacity: .62; }
+.opt.no small.why { color: var(--warn); }
+details.more > summary { cursor: pointer; font-weight: 600; color: var(--muted); padding: 4px 0; }
+details.more[open] > summary { margin-bottom: 8px; }
+.grp { font-size: .75rem; color: var(--muted); font-weight: 600; margin: 8px 0 4px; }
+.progress { display: flex; flex-wrap: wrap; gap: 6px; }
+.lenpick { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+.lenpick button { font-family: var(--f-display); font-size: 1.3rem; min-height: 48px; padding: 2px; }
+@media (max-width: 520px) { .lenpick { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.strip > div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 3px; text-align: center; font-size: .72rem; min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; line-height: 1.2; }
+.strip > div b { display: block; font-family: var(--f-display); font-size: 1rem; }
+.strip > div.tr { background: var(--ok-bg); border-color: transparent; }
+.strip > div.today { outline: 2px solid var(--ink); outline-offset: -2px; }
+.strip > div.nx { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.slot-row { grid-template-columns: 3.4rem 1fr; padding: 8px 10px; }
+.slot.is-rest { background: var(--field); }
+.slot.is-rest select { color: var(--muted); }
+.slot.active { border: 2px solid var(--accent); }
+.recs { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--field); border-radius: 0 0 var(--r) var(--r); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal .h { font-size: .7rem; color: var(--muted); text-align: center; font-weight: 600; }
+.cal .c { border: 1px solid var(--line); border-radius: 8px; padding: 4px 2px 6px; min-height: 58px; font-size: .7rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; min-width: 0; }
+.cal .c .d { display: block; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .66rem; margin-bottom: 2px; }
+.cal .c .t { display: block; color: var(--muted); font-size: .62rem; margin-top: 2px; }
+.cal .c.tr { background: var(--ok-bg); border-color: transparent; font-weight: 600; }
+.cal .c.rs { color: var(--muted); }
+.cal .c.out { visibility: hidden; }
+.cal .c.today { outline: 2px solid var(--ink); outline-offset: -2px; }
+.cal .c.nx { background: var(--accent); color: var(--accent-ink); }
+.cal .c.nx .d, .cal .c.nx .t { color: var(--accent-ink); }
+.slot-row { grid-template-columns: 4.8rem 1fr; }
+.slot-date { display: block; font-family: var(--f-body); font-size: .72rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.tl { display: flex; gap: 2px; height: 24px; border-radius: 6px; overflow: hidden; }
+.tl > span { display: flex; align-items: center; justify-content: center; font-size: .68rem; font-weight: 700; min-width: 0; overflow: hidden; }
+.b-test { background: var(--muted); color: var(--bg); }
+.b-hyp { background: var(--ok); color: var(--bg); }
+.b-norw { background: var(--teal); color: var(--bg); }
+.b-supra { background: var(--warn); color: var(--bg); }
+.b-rec { background: var(--line); color: var(--ink); }
+.b-final { background: var(--ink); color: var(--bg); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .78rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.tlm { font-size: .72rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.exl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.exl li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; font-size: .92rem; border-bottom: 1px dashed var(--line); padding-bottom: 5px; }
+.exl li > span { overflow-wrap: anywhere; }
+.exl li small { grid-column: 1 / -1; color: var(--muted); font-size: .8rem; }
+.weeknav { display: flex; align-items: center; gap: 8px; }
+.weekpick { display: flex; flex-wrap: wrap; gap: 4px; }
+.weekpick button { min-height: 30px; min-width: 34px; padding: 2px 6px; font-size: .8rem; }
+.psess-today { border: 2px solid var(--accent); }
+.rir-hint { margin: 0; font-size: .85rem; font-weight: 600; color: var(--teal); }
+.rir-sug { font-size: .88rem; font-weight: 500; color: var(--ink); background: var(--teal-bg); border-radius: 8px; padding: 6px 8px; }
+.exbox { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.settypes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.settypes button { min-height: 30px; padding: 2px 8px; font-size: .78rem; font-weight: 600; }
+.st-W { background: var(--field); color: var(--muted); border-style: dashed; }
+.st-A { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.settype { min-height: 34px; min-width: 34px; padding: 2px 6px; font-family: var(--f-display); font-size: 1.05rem; }
+.sets tr.warm input { background: transparent; border-style: dashed; }
+select.need { border-color: var(--accent); }
+.sets input.hit { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.rir-sug.up { background: var(--ok-bg); color: var(--ok); }
+.daystrip { display: grid; gap: 4px; }
+.dstep { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 54px; font-size: .7rem; font-weight: 500; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.dstep b { font-size: .85rem; font-weight: 650; }
+.dstep.tr { background: var(--ok-bg); border-color: transparent; }
+.dstep.rs { color: var(--muted); }
+.dstep.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+.flow-info { color: var(--teal); font-weight: 600; font-size: .92rem; }
+.flow-sug { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .92rem; }
+.pickgrid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { min-height: 40px; padding: 6px 12px; font-weight: 500; border-radius: 99px; }
+.pick.sug { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.pick.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.stepdot { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 48px; font-size: .68rem; font-weight: 500; background: transparent; border-color: var(--line); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.stepdot b { font-size: .9rem; }
+.stepdot.done { color: var(--ok); border-color: var(--ok); }
+.stepdot.cur { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.exname { display: flex; gap: 6px; align-items: center; }
+.exname input { flex: 1; }
+.cnt { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); font-weight: 600; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg.wide2 { display: grid; grid-template-columns: 1fr 1fr; }
+.seg.wide { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg button { min-width: 44px; min-height: 40px; }
+.setprev { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp { font-size: .8rem; padding: 4px 8px; border-radius: 8px; display: flex; flex-direction: column; line-height: 1.25; }
+.sp b { font-weight: 600; font-size: .75rem; }
+.sp.w { background: var(--field); color: var(--muted); border: 1px dashed var(--line); }
+.sp.a { background: var(--ok-bg); color: var(--ink); }
+.switch { display: inline-flex; align-items: center; gap: 10px; background: transparent; border: 0; padding: 4px 0; min-height: 36px; font-weight: 500; color: var(--ink); text-align: left; }
+.switch .knob { position: relative; flex: none; width: 42px; height: 24px; border-radius: 99px; background: var(--line); transition: background .15s; }
+.switch .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
+.switch[aria-checked=true] .knob { background: var(--ok); }
+.switch[aria-checked=true] .knob::after { transform: translateX(18px); }
+.row-info { margin: 0; padding: 0 12px 10px; font-size: .82rem; color: var(--muted); }
+.row-warn { margin: 0; padding: 0 12px 10px; font-size: .85rem; color: var(--warn); font-weight: 600; }
+.slots > .grp { margin-top: 6px; }
+
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+.authcard { max-width: 420px; margin: 8vh auto 0; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 16px; }
+.authcard form { display: flex; flex-direction: column; gap: 12px; }
+.authcard .ok { color: var(--ok); font-weight: 500; margin: 0; }
+.authcard .err:empty, .authcard .ok:empty { display: none; }
+.userbar { max-width: 760px; margin: 0 auto; display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: .8rem; color: var(--muted);
+  padding: 6px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+</style>
+</head>
+<body>
+<div id="authbox"></div>
+
+
+<div id="app" hidden><div class="wrap"><h1>Trainings-Tracker</h1><p class="muted">Wird geladen …</p></div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<datalist id="exlist">
+  <option value="Bankdrücken"></option><option value="Schrägbankdrücken"></option><option value="Kurzhantel-Bankdrücken"></option><option value="Dips"></option><option value="Liegestütze"></option>
+  <option value="Klimmzüge"></option><option value="Latziehen"></option><option value="Langhantelrudern"></option><option value="Kabelrudern"></option><option value="Kreuzheben"></option>
+  <option value="Schulterdrücken"></option><option value="Seitheben"></option><option value="Face Pulls"></option><option value="Bizepscurls"></option><option value="Hammercurls"></option>
+  <option value="Trizepsdrücken am Kabel"></option><option value="French Press"></option><option value="Kniebeugen"></option><option value="Beinpresse"></option><option value="Ausfallschritte"></option>
+  <option value="Rumänisches Kreuzheben"></option><option value="Beinbeuger"></option><option value="Beinstrecker"></option><option value="Hip Thrust"></option><option value="Wadenheben"></option>
+  <option value="Plank"></option><option value="Crunches"></option><option value="Beinheben hängend"></option>
+</datalist>
+
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+
+window.startApp = () => {
+"use strict";
+document.documentElement.lang = "de";
+/* ---------- domain ---------- */
+const MUSCLES = ["Brust", "Rücken", "Schultern", "Bizeps", "Trizeps", "Quadrizeps", "Beinbizeps", "Gesäß", "Waden", "Bauch"];
+const UP = ["Brust", "Rücken", "Schultern", "Bizeps", "Trizeps"];
+const TYPES = {
+  gk:        { label: "Ganzkörper", m: MUSCLES, s: ["Bizeps", "Trizeps", "Waden", "Bauch"], g: 0 },
+  gk_o:      { label: "Ganzkörper – Oberkörperfokus", m: MUSCLES, s: ["Bizeps", "Trizeps", "Quadrizeps", "Beinbizeps", "Gesäß", "Waden", "Bauch"], g: 0 },
+  gk_u:      { label: "Ganzkörper – Unterkörperfokus", m: MUSCLES, s: ["Brust", "Rücken", "Schultern", "Bizeps", "Trizeps", "Waden", "Bauch"], g: 0 },
+  ok:        { label: "Oberkörper", m: UP, s: ["Bizeps", "Trizeps"], g: 0 },
+  uk:        { label: "Unterkörper", m: ["Quadrizeps", "Beinbizeps", "Gesäß", "Waden", "Bauch"], s: ["Waden", "Bauch"], g: 0 },
+  push:      { label: "Push", m: ["Brust", "Schultern", "Trizeps"], s: ["Trizeps"], g: 0 },
+  pull:      { label: "Pull", m: ["Rücken", "Bizeps"], s: ["Bizeps"], g: 0 },
+  beine:     { label: "Beine", m: ["Quadrizeps", "Beinbizeps", "Gesäß", "Waden"], s: ["Waden"], g: 0 },
+  torso:     { label: "Brust & Rücken", m: ["Brust", "Rücken"], g: 1 },
+  bt:        { label: "Brust & Trizeps", m: ["Brust", "Trizeps"], g: 1 },
+  rb:        { label: "Rücken & Bizeps", m: ["Rücken", "Bizeps"], g: 1 },
+  sa:        { label: "Schultern & Arme", m: ["Schultern", "Bizeps", "Trizeps"], g: 1 },
+  arme:      { label: "Arme", m: ["Bizeps", "Trizeps"], g: 1 },
+  hint:      { label: "Beinbeuger & Gesäß", m: ["Beinbizeps", "Gesäß"], g: 1 },
+  brust:     { label: "Brust", m: ["Brust"], g: 2 },
+  ruecken:   { label: "Rücken", m: ["Rücken"], g: 2 },
+  schultern: { label: "Schultern", m: ["Schultern"], g: 2 },
+  bizeps:    { label: "Bizeps", m: ["Bizeps"], g: 2 },
+  trizeps:   { label: "Trizeps", m: ["Trizeps"], g: 2 },
+  quad:      { label: "Quadrizeps", m: ["Quadrizeps"], g: 2 },
+  waden:     { label: "Waden", m: ["Waden"], g: 2 },
+  bauch:     { label: "Bauch & Core", m: ["Bauch"], g: 2 }
+};
+const GROUPS = ["Große Splits", "Kombinationen", "Einzelne Muskelgruppen"];
+const TEMPLATES = {
+  gk:    { label: "Ganzkörper", types: ["gk"] },
+  gkou:  { label: "Ganzkörper mit OK- / UK-Fokus", types: ["gk_o", "gk_u"] },
+  okukgk: { label: "OK / UK / Ganzkörper", types: ["ok", "uk", "gk"] },
+  gkab:  { label: "Ganzkörper A/B", types: ["gk"] },
+  okuk:  { label: "Oberkörper / Unterkörper", types: ["ok", "uk"] },
+  ppl:   { label: "Push / Pull / Beine", types: ["push", "pull", "beine"] },
+  ulppl: { label: "OK / UK / Push / Pull / Beine", types: ["ok", "uk", "push", "pull", "beine"] },
+  arnold: { label: "Arnold-Split", types: ["torso", "sa", "beine"] },
+  bro:   { label: "Body-Part-Split", types: ["brust", "ruecken", "schultern", "arme", "beine", "bauch"] },
+  bro7:  { label: "Body-Part-Split (7 Tage)", types: ["brust", "ruecken", "quad", "schultern", "arme", "hint", "bauch"] }
+};
+const CYCLES = {
+  c_gk:   { label: "Ganzkörper – Pause", seq: ["gk", "rest"] },
+  c_okuk: { label: "OK – UK – Pause", seq: ["ok", "uk", "rest"] },
+  c_ppl:  { label: "Push – Pull – Beine – Pause", seq: ["push", "pull", "beine", "rest"] },
+  c_ppl2: { label: "PPL – Pause – PPL – Pause", seq: ["push", "pull", "beine", "rest", "push", "pull", "beine", "rest"] }
+};
+const DEFAULT_RULES = {
+  minFreq: 1.5, maxDays: 6, maxStreak: 3, minRest: 2, secRest: 1, broMin: 6, rirMin: 1, rirMax: 3,
+  required: ["Brust", "Rücken", "Schultern", "Bizeps", "Trizeps", "Quadrizeps", "Beinbizeps", "Gesäß"],
+  recommended: { 1: "gk", 2: "gkou", 3: "okukgk", 4: "okuk", 5: "ulppl", 6: "ppl", 7: "bro7" },
+  sourceNote: "Ziel: Jede Muskelgruppe bekommt im Schnitt 1,5× pro Woche einen Reiz, z. B. OK / UK / Ganzkörper bei 3 Einheiten. Bei 1 Einheit Ganzkörper, bei 2 Einheiten Ganzkörper mit Oberkörper- und Unterkörperfokus. Nach dem Training bekommt ein Muskel mindestens 2 Tage Pause und wird erst nach 72 h wieder hauptsächlich belastet. Mitbelastete Muskeln optimal erst nach 48 h, nach 24 h nur gemäßigt. Ab 6 Einheiten pro Woche ist auch ein Body-Part-Split möglich: Dann reicht 1× pro Woche je Muskel, weil er an seinem Tag fokussiert trainiert wird."
+};
+const GOALS = ["Muskelaufbau", "Kraft", "Fitness", "Abnehmen"];
+const WD = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const WDS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+/* ---------- helpers ---------- */
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c.nodeType ? c : String(c)); }
+  return e;
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+const rid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const fn = n => (Math.round(n * 10) / 10).toLocaleString("de-DE");
+const fx = n => (Math.round(n * 100) / 100).toLocaleString("de-DE") + "×";
+const fdate = t => new Date(t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+const ftime = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const kgfmt = n => Math.round(n).toLocaleString("de-DE") + " kg";
+const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function weekStart(t) { const d = new Date(t); const wd = (d.getDay() + 6) % 7; d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - wd); return d.getTime(); }
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }
+function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let toastT;
+function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
+
+const isCycle = p => p && p.mode === "cycle";
+const isWeekly = p => p && p.mode !== "cycle" && p.layout === "v2";
+const targetOf = p => isCycle(p) ? Math.round(p.freq) : p.freq;
+function freqText(p) { return isCycle(p) ? "⌀ " + fn(p.freq) + "× pro Woche · Rhythmus " + p.cycleLen + " Tage" : p.freq + "× pro Woche"; }
+const slotName = (mode, i) => mode === "cycle" ? "Tag " + (i + 1) : WD[i % 7] + " (Woche " + (Math.floor(i / 7) + 1) + ")";
+const slotShort = (mode, i) => mode === "cycle" ? "T" + (i + 1) : WDS[i % 7] + (i >= 7 ? " (2. Woche)" : "");
+const primOfKey = (k, muscles) => TYPES[k] ? TYPES[k].m.filter(m => !(TYPES[k].s || []).includes(m)) : (muscles || []);
+const primOf = sl => isTrainKey(sl.key) ? primOfKey(sl.key, sl.muscles) : [];
+const isTrainKey = k => k && k !== "rest";
+const secRestOf = r => r.secRest != null ? r.secRest : 1;
+/* muscles loaded on both days where at least one side is only co-loaded (moderate) */
+const mildOv = (ka, ma, kb, mb) => { const pa = primOfKey(ka, ma), pb = primOfKey(kb, mb); return ma.filter(m => mb.includes(m) && !(pa.includes(m) && pb.includes(m))); };
+const restDaysOf = r => r.minRest != null ? r.minRest : (r.noBackToBack === false ? 0 : 2);
+const musText = (k, muscles) => { const t = TYPES[k]; if (!t || !t.s) return (muscles || (t ? t.m : [])).join(", "); const pr = primOfKey(k); return pr.join(", ") + " (mit: " + t.s.join(", ") + ")"; };
+const hoursTxt = g => (g + 1) * 24 + " h";
+const optLabel = k => k === "rest" ? "Ruhetag" : TYPES[k].label;
+const maskOf = ms => ms.reduce((a, m) => a | (1 << MUSCLES.indexOf(m)), 0);
+const isTrain = s => s && s.key && s.key !== "rest";
+const selLabel = s => !s.key ? "offen" : s.key === "rest" ? "Ruhetag" : (s.key === "custom" ? (s.label || "Eigene Auswahl") : TYPES[s.key].label) + (s.variant ? " " + s.variant : "") + (s.focus ? " · Fokus " + s.focus : "");
+
+/* ---------- calendar: cycles of any length laid onto real dates ---------- */
+const addDays = (t, n) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
+const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 864e5);
+const wdIdx = t => (new Date(t).getDay() + 6) % 7;
+const fdShort = t => WDS[wdIdx(t)] + " " + new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+const isoDate = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const parseIso = v => { const [y, m, d] = String(v).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).getTime() : null; };
+const isCal = p => isWeekly(p) || (isCycle(p) && !!p.anchor);
+const planAnchor = p => isWeekly(p) ? weekStart(p.anchor || p.created || Date.now()) : dayStart(p.anchor);
+const calIdx = (p, t) => { const n = p.days.length; return ((daysBetween(planAnchor(p), t) % n) + n) % n; };
+const SHORT = { gk: "Ganzkörper", gk_o: "GK Oberk.", gk_u: "GK Unterk.", ok: "Oberkörper", uk: "Unterkörper", torso: "Brust/Rücken", bt: "Brust/Trizeps", rb: "Rücken/Bizeps", sa: "Schulter/Arme", hint: "Beinbeuger/Po", bauch: "Core", quad: "Quadrizeps" };
+const shortOf = d => d.rest || d.key === "rest" ? "–" : (SHORT[d.key] || d.name || (TYPES[d.key] && TYPES[d.key].label) || "?") + (d.variant ? " " + d.variant : "");
+function shiftText(C) {
+  const sh = C % 7;
+  if (!sh) return C === 7 ? "" : "Dein Zyklus passt genau in Kalenderwochen.";
+  if (C > 7) return "Dein Zyklus ist " + C + " Tage lang, also länger als eine Woche. Jeder neue Zyklus beginnt deshalb " + (sh === 1 ? "einen Wochentag" : sh + " Wochentage") + " später, zum Beispiel erst am Montag, dann am " + WD[sh % 7] + ", dann am " + WD[(2 * sh) % 7] + ". Dieselbe Einheit liegt also nicht jede Woche auf demselben Tag.";
+  return "Dein Zyklus ist kürzer als eine Woche. Die Einheiten liegen deshalb jede Woche auf anderen Wochentagen.";
+}
+/* calendar grid of whole weeks; cell(t) → { text, sub, cls } */
+function calGrid(startT, weeks, cell) {
+  const ws = weekStart(startT), g = el("div", { class: "cal" }, WDS.map(d => el("span", { class: "h", text: d })));
+  for (let i = 0; i < weeks * 7; i++) {
+    const t = addDays(ws, i), c = cell(t) || { text: "", cls: "out" };
+    g.append(el("div", { class: "c " + (c.cls || "") }, el("span", { class: "d", text: new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }) }), c.text, c.sub ? el("span", { class: "t", text: c.sub }) : null));
+  }
+  return g;
+}
+
+/* ---------- analysis of a full or partial layout ---------- */
+const BP = new Set(["brust", "ruecken", "schultern", "arme", "bizeps", "trizeps", "beine", "quad", "hint", "waden", "bauch"]);
+const broMinOf = r => r.broMin != null ? r.broMin : 6;
+/* body-part split: only focus days, at least broMin sessions per week → 1× per week per muscle is enough */
+function isBro(mode, freq, slots, rules, seq) {
+  const bm = broMinOf(rules); if (!bm) return false;
+  const C = slots.length, weekly = mode === "week" ? freq : (freq ? freq * 7 / C : slots.filter(isTrain).length * 7 / C);
+  if (weekly < bm - 1e-9) return false;
+  const tr = slots.filter(isTrain);
+  if (seq) return seq.every(k => BP.has(k)) && tr.every(s => BP.has(s.key));
+  return tr.length > 0 && tr.every(s => BP.has(s.key));
+}
+const targetOfRules = (rules, bro) => bro ? 1 : rules.minFreq;
+function needOf(rules, C, maxHits, bro) { return Math.max(1, Math.min(Math.ceil(targetOfRules(rules, bro) * C / 7 - 1e-9), maxHits || Infinity)); }
+function analyze(mode, freq, slots, rules) {
+  const C = slots.length, cyc = mode === "cycle";
+  const open = slots.filter(s => !s.key).length;
+  const train = slots.filter(isTrain);
+  const bro = isBro(mode, freq, slots, rules);
+  const need = needOf(rules, C, cyc ? (freq || train.length) : freq * C / 7, bro);
+  const hits = {}, per = {};
+  MUSCLES.forEach(m => { hits[m] = train.filter(s => s.muscles.includes(m)).length; per[m] = C ? hits[m] * 7 / C : 0; });
+  const weekly = cyc ? (C ? train.length * 7 / C : 0) : freq;
+  const weeks = [];
+  if (!cyc) for (let w = 0; w * 7 < C; w++) { const part = slots.slice(w * 7, w * 7 + 7); weeks.push({ train: part.filter(isTrain).length, open: part.filter(s => !s.key).length }); }
+  const issues = []; let blocking = false;
+  if (open) { issues.push("Noch " + open + " Tag" + (open > 1 ? "e" : "") + " offen."); blocking = true; }
+  if (train.some(s => !s.muscles.length)) { issues.push("Wähle bei „Eigene Auswahl“ mindestens eine Muskelgruppe."); blocking = true; }
+  if (!cyc) weeks.forEach((wk, w) => { if (!wk.open && wk.train !== freq) { issues.push((weeks.length > 1 ? "Woche " + (w + 1) + ": " : "") + wk.train + " Trainingstage eingeplant, Ziel sind " + freq + " pro Woche."); blocking = true; } });
+  if (cyc && !open && !train.length) { issues.push("Dein Rhythmus braucht mindestens einen Trainingstag."); blocking = true; }
+  if (cyc && !open && freq && train.length && train.length !== freq) { issues.push("Dein Rhythmus hat " + train.length + " Trainingstage, geplant waren " + freq + " von " + C + "."); blocking = true; }
+  if (!open) {
+    if (weekly > rules.maxDays + 0.01 && !bro) issues.push((cyc ? "Im Schnitt " + fn(weekly) : weekly) + " Einheiten pro Woche lassen kaum Regeneration. Empfohlen sind höchstens " + rules.maxDays + ".");
+    const never = rules.required.filter(m => hits[m] === 0);
+    const low = rules.required.filter(m => hits[m] > 0 && hits[m] < need);
+    if (never.length) issues.push("Nie trainiert: " + never.join(", ") + ".");
+    if (low.length) issues.push("Zu selten (unter " + fn(targetOfRules(rules, bro)) + "× pro Woche): " + low.map(m => m + " " + fx(per[m])).join(", ") + ".");
+    const g = restDaysOf(rules);
+    if (g > 0 && C > 1) {
+      for (let i = 0; i < C; i++) for (let d = 1; d <= g && d < C; d++) {
+        const a = slots[i], b = slots[(i + d) % C];
+        if (!isTrain(a) || !isTrain(b)) continue;
+        const ov = primOf(a).filter(m => primOf(b).includes(m));
+        if (ov.length) issues.push(ov.join(", ") + ": " + slotShort(mode, i) + " (" + selLabel(a) + ") → " + slotShort(mode, (i + d) % C) + " (" + selLabel(b) + ") nur " + d * 24 + " h Pause, mindestens " + hoursTxt(g) + ".");
+      }
+    }
+    if (cyc && rules.maxStreak > 0 && train.length) {
+      let st = 0, best = 0;
+      if (train.length === C) issues.push("Dein Rhythmus hat keinen Ruhetag.");
+      else { for (let i = 0; i < 2 * C; i++) { if (isTrain(slots[i % C])) { st++; best = Math.max(best, st); } else st = 0; }
+        if (best > rules.maxStreak) issues.push(best + " Trainingstage am Stück ohne Ruhetag. Empfohlen sind höchstens " + rules.maxStreak + "."); }
+    }
+  }
+  const notes = [], sg = secRestOf(rules);
+  if (!open && sg > 0 && C > 1) for (let i = 0; i < C; i++) for (let d = 1; d <= sg && d < C; d++) {
+    const a = slots[i], b = slots[(i + d) % C];
+    if (!isTrain(a) || !isTrain(b)) continue;
+    const ov = mildOv(a.key, a.muscles, b.key, b.muscles);
+    if (ov.length) notes.push(ov.join(", ") + ": " + slotShort(mode, i) + " (" + selLabel(a) + ") → " + slotShort(mode, (i + d) % C) + " (" + selLabel(b) + ") nach " + d * 24 + " h gemäßigt mitbelastet, optimal sind " + hoursTxt(sg) + ".");
+  }
+  return { issues, notes, bro, per, hits, need, weekly, blocking, open, weeks, trainCount: train.length };
+}
+
+/* ---------- solver: can the open days still be filled so that all rules hold? ---------- */
+function prefTypes(mode, freq, rules) {
+  const t = mode === "week" ? TEMPLATES[rules.recommended[freq]] : null;
+  return t ? t.types : ["ok", "uk", "push", "pull", "beine"];
+}
+function prefKeys(mode, freq, rules) {
+  const first = prefTypes(mode, freq, rules);
+  return [...first, ...Object.keys(TYPES).filter(k => !first.includes(k))];
+}
+/* how many training days in a row before a rest day fits the chosen density (e.g. 4 of 7 → 2, 6 of 8 → 3) */
+function runLenOf(mode, freq, C) {
+  const T = mode === "week" ? freq : freq, Rr = mode === "week" ? 7 - freq : C - freq;
+  return T && Rr > 0 ? Math.ceil(T / Rr) : 99;
+}
+function solve(slots, mode, freq, rules, prefs, seq, off) {
+  const C = slots.length;
+  if (!C) return null;
+  const R = rules.required.map(m => MUSCLES.indexOf(m)).filter(i => i >= 0);
+  const bro = isBro(mode, freq, slots, rules, seq);
+  const need = needOf(rules, C, mode === "week" ? freq * C / 7 : (freq || C), bro);
+  const G = Math.min(restDaysOf(rules), C - 1), ms = mode === "cycle" ? (rules.maxStreak || 0) : 0;
+  const week = mode === "week";
+  const minTrain = week ? freq * C / 7 : (freq || 1);
+  const maxTrain = week ? minTrain : (freq || Math.max(1, Math.floor(rules.maxDays * C / 7 + 1e-9)));
+  const runLen = runLenOf(mode, freq, C);
+  const seen = new Set(), opts = [];
+  for (const k of prefs) { if (bro ? !BP.has(k) : TYPES[k].g > 1) continue; const m = maskOf(TYPES[k].m), pm = maskOf(primOfKey(k)); const sig = m + ":" + pm; if (!seen.has(sig)) { seen.add(sig); opts.push({ key: k, mask: m, pm }); } }
+  const REST = { key: "rest", mask: 0, pm: 0 };
+  const fixed = slots.map(s => !s.key ? null : s.key === "rest" ? REST : { key: s.key, mask: maskOf(s.muscles), pm: maskOf(primOf(s)), muscles: s.muscles });
+  const SEQ = seq ? seq.map(k => ({ key: k, mask: maskOf(TYPES[k].m), pm: maskOf(primOfKey(k)) })) : null;
+  const prevs = new Array(C).fill(0), fulls = new Array(C).fill(0), SG = Math.min(secRestOf(rules), C - 1);
+  const pen = (o, pos) => { if (!o.mask) return 0; let n = 0; for (let d = 1; d <= SG && pos - d >= 0; d++) if ((fulls[pos - d] & o.mask) & ~(prevs[pos - d] & o.pm)) n++; return n; };
+  const counts = new Array(R.length).fill(0), pick = new Array(C), fail = new Set();
+  let budget = 300000;
+  function rec(pos, prev, train, streak, lead, first) {
+    if (--budget < 0) return false;
+    if (week && pos > 0 && pos % 7 === 0 && train !== freq * pos / 7) return false;
+    if (pos === C) {
+      if (train < minTrain) return false;
+      for (let k = 0; k < R.length; k++) if (counts[k] < need) return false;
+      if (G > 0) for (let a = C - G; a < C; a++) for (let d = 1; d <= G; d++) { if (a + d < C) continue; if (prevs[a] & prevs[(a + d) % C]) return false; }
+      if (ms) { if (lead === -1) return false; if (streak + lead > ms) return false; }
+      return true;
+    }
+    const rem = C - pos;
+    if (train + rem < minTrain) return false;
+    const inWeek = week ? train - freq * Math.floor(pos / 7) : 0;
+    if (week && inWeek + (7 - pos % 7) < freq) return false;
+    const cap = Math.min(rem, maxTrain - train);
+    for (let k = 0; k < R.length; k++) if (need - counts[k] > cap) return false;
+    let hist = ""; for (let d = 1; d <= G; d++) hist += (pos - d >= 0 ? prevs[pos - d] : 0) + ",";
+    let head = ""; for (let b = 0; b < G && b < pos; b++) head += prevs[b] + ",";
+    const key = pos + "|" + hist + "|" + head + "|" + counts.join(",") + "|" + train + "|" + streak + "|" + lead;
+    if (fail.has(key)) return false;
+    let choices;
+    if (fixed[pos]) {
+      if (SEQ && fixed[pos].mask && fixed[pos].key !== SEQ[(train + off) % SEQ.length].key) { fail.add(key); return false; }
+      choices = [fixed[pos]];
+    }
+    else {
+      const slack = rem - (minTrain - train) > 0;
+      choices = (streak >= runLen && slack) || train >= maxTrain || (week && inWeek >= freq) ? [REST, ...opts] : [...opts, REST];
+      if (SG > 0) { const pc = choices.map((o, k) => [pen(o, pos), k, o]); pc.sort((a, b) => a[0] - b[0] || a[1] - b[1]); choices = pc.map(x => x[2]); }
+      if (SEQ) { const ex = SEQ[(train + off) % SEQ.length]; choices = choices[0] === REST ? [REST, ex] : [ex, REST]; }
+    }
+    for (const o of choices) {
+      const m = o.mask;
+      if (m) {
+        if (train + 1 > maxTrain) continue;
+        if (week && inWeek + 1 > freq) continue;
+        let clash = false;
+        for (let d = 1; d <= G && pos - d >= 0; d++) if (prevs[pos - d] & o.pm) { clash = true; break; }
+        if (clash) continue;
+        if (ms && streak + 1 > ms) continue;
+      }
+      const inc = [];
+      if (m) for (let k = 0; k < R.length; k++) if ((m >> R[k]) & 1 && counts[k] < need) { counts[k]++; inc.push(k); }
+      pick[pos] = o; prevs[pos] = m ? o.pm : 0; fulls[pos] = m;
+      const ok = rec(pos + 1, m, train + (m ? 1 : 0), m ? streak + 1 : 0, lead === -1 ? (m ? -1 : pos) : lead, pos === 0 ? m : first);
+      for (const k of inc) counts[k]--;
+      if (ok) return true;
+    }
+    fail.add(key); return false;
+  }
+  return rec(0, 0, 0, 0, -1, 0) ? pick.slice() : null;
+}
+/* fill open days with the coach's preferred split in its order (e.g. OK → UK → GK), else any valid plan */
+function templateComplete(slots, z, rules) {
+  const chosen = slots.filter(isTrain).map(s => s.key);
+  const base = z.mode === "week" ? [rules.recommended[z.freq]] : ["ppl", "okuk", "okukgk", "ulppl", "gkou", "gk"];
+  const others = chosen.length ? Object.keys(TEMPLATES).filter(k => !base.includes(k) && chosen.every(c => TEMPLATES[k].types.includes(c))) : [];
+  const keys = [...base, ...others];
+  const prefs = prefKeys(z.mode, z.freq, rules);
+  for (const k of keys) {
+    const t = TEMPLATES[k]; if (!t) continue;
+    for (let off = 0; off < t.types.length; off++) { const r = solve(slots, z.mode, z.freq, rules, prefs, t.types, off); if (r) return r; }
+  }
+  return null;
+}
+function fillPlan(slots, z, rules) { return templateComplete(slots, z, rules) || solve(slots, z.mode, z.freq, rules, prefKeys(z.mode, z.freq, rules)); }
+/* options for one open day: feasible first, then those that hit the muscles trained least so far */
+function optionsFor(z, idx, rules) {
+  const prefs = prefKeys(z.mode, z.freq, rules), pt = prefTypes(z.mode, z.freq, rules);
+  const C = z.slots.length, R = rules.required;
+  const base = z.slots.map((s, i) => i === idx ? emptySlot() : s);
+  const an = analyze(z.mode, z.freq, base, rules);
+  const def = m => Math.max(0, an.need - an.hits[m]);
+  const G = restDaysOf(rules);
+  const nbr = [];
+  for (let d = 1; d <= G && d < C; d++) for (const j of [(idx - d + C) % C, (idx + d) % C]) if (j !== idx && !nbr.includes(j) && isTrain(base[j])) nbr.push(j);
+  const anyFeasible = !!solve(base, z.mode, z.freq, rules, prefs);
+  const tc = anyFeasible ? templateComplete(base, z, rules) : null, tKey = tc ? tc[idx].key : null;
+  const wk = Math.floor(idx / 7), inWeek = z.mode === "week" ? base.slice(wk * 7, wk * 7 + 7).filter(isTrain).length : 0;
+  const list = [...Object.keys(TYPES).map(k => ({ key: k, muscles: TYPES[k].m })), { key: "rest", muscles: [] }].map(o => {
+    const test = base.map((s, i) => i === idx ? { key: o.key, muscles: o.muscles } : s);
+    const ok = anyFeasible ? !!solve(test, z.mode, z.freq, rules, prefs) : false;
+    const op = o.key === "rest" ? [] : primOfKey(o.key);
+    const clashWith = !op.length ? null : nbr.find(j => primOf(base[j]).some(m => op.includes(m)));
+    let why = "";
+    if (!ok) {
+      if (clashWith != null) why = primOf(base[clashWith]).filter(m => op.includes(m)).join(", ") + " hatte an " + slotShort(z.mode, clashWith) + " (" + selLabel(base[clashWith]) + ") Training, unter " + hoursTxt(G) + " Abstand";
+      else if (z.mode === "week" && o.key !== "rest" && inWeek + 1 > z.freq) why = "Diese Woche sind schon " + z.freq + " Trainingstage verplant";
+      else if (z.mode === "week" && o.key === "rest") why = "Sonst bleiben zu wenige Tage für " + z.freq + "× Training";
+      else if (anyFeasible) why = "Damit ist " + fn(rules.minFreq) + "× pro Woche je Muskelgruppe nicht mehr erreichbar";
+    }
+    const req = o.muscles.filter(m => R.includes(m));
+    const focus = req.length ? req.reduce((a, m) => a + def(m), 0) / req.length : -1;
+    const cover = req.filter(m => def(m) > 0).length;
+    const sg = secRestOf(rules), mild = [];
+    if (o.key !== "rest") for (let d = 1; d <= sg && d < C; d++) for (const j of [(idx - d + C) % C, (idx + d) % C]) {
+      if (j === idx || !isTrain(base[j])) continue;
+      for (const m of mildOv(o.key, o.muscles, base[j].key, base[j].muscles)) if (!mild.includes(m)) mild.push(m);
+    }
+    return { ...o, ok, why, mild, tpl: o.key === tKey, soft: clashWith == null, focus, cover, prefRank: pt.includes(o.key) ? 0 : 1, order: prefs.indexOf(o.key) };
+  });
+  const cmp = (a, b) => (Math.abs(b.focus - a.focus) > 0.01 ? b.focus - a.focus : 0) || (a.prefRank - b.prefRank) || (b.cover - a.cover) || (a.order - b.order);
+  list.sort((a, b) => anyFeasible ? ((b.ok - a.ok) || (b.tpl - a.tpl) || ((a.key === "rest") - (b.key === "rest")) || ((a.mild.length > 0) - (b.mild.length > 0)) || cmp(a, b)) : ((b.soft - a.soft) || ((a.key === "rest") - (b.key === "rest")) || cmp(a, b)));
+  let prev = null;
+  for (let k = 1; k < C; k++) { const j = (idx - k + C) % C; if (isTrain(base[j])) { prev = j; break; } if (base[j].key !== "rest") break; }
+  let streak = 0;
+  for (let k = 1; k < C; k++) { const j = (idx - k + C) % C; if (isTrain(base[j])) streak++; else break; }
+  const runLen = runLenOf(z.mode, z.freq, C);
+  const restOk = list.some(o => o.key === "rest" && (anyFeasible ? o.ok : true));
+  return { list, anyFeasible, prev, streak, runLen, restFirst: tKey ? tKey === "rest" : restOk && streak >= runLen, fromTemplate: !!tKey };
+}
+function recPicks(r) {
+  if (r.anyFeasible) {
+    const all = r.list.filter(o => o.ok && o.key !== "rest"), useful = all.filter(o => o.cover > 0);
+    const tr = (useful.length ? useful : all).slice(0, 3);
+    const tp = all.find(o => o.tpl);
+    if (tp && !tr.includes(tp)) tr.unshift(tp), tr.length = Math.min(tr.length, 3);
+    const rest = r.list.find(o => o.ok && o.key === "rest");
+    if (!rest) return tr;
+    return r.restFirst ? [rest, ...tr] : [...tr, rest];
+  }
+  if (r.restFirst) return [r.list.find(o => o.key === "rest"), ...r.list.filter(o => o.soft && o.key !== "rest").slice(0, 3)];
+  return r.list.filter(o => o.soft && o.key !== "rest").slice(0, 3);
+}
+
+/* ---------- store ---------- */
+const S = { mode: "loading", note: "", db: null, uid: null, owner: false, rules: clone(DEFAULT_RULES), rulesLoaded: false,
+  profile: null, profileLoaded: false, plans: [], logs: [], clients: [], clientsLoaded: false };
+const chains = {};
+function queued(id, f) { const p = (chains[id] || Promise.resolve()).then(f, f); chains[id] = p.catch(() => {}); return p; }
+function errText(e) {
+  const c = e && e.code;
+  if (c === "invalid_argument") return "Speichern abgelehnt: keine Berechtigung für diesen Bereich.";
+  if (c === "quota_exceeded") return "Der Speicher ist voll. Bitte deinen Trainer, alte Daten zu löschen.";
+  return "Speichern fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.";
+}
+const me = () => "clients/" + S.uid;
+async function write(key, f) { try { await queued(key, f); return true; } catch (e) { toast(errText(e)); return false; } }
+async function writeProfile(patch) {
+  const p = { ...(S.profile || {}), ...patch, updated: Date.now() };
+  S.profile = p;
+  return write("profile", () => S.db.doc(me()).set(p));
+}
+function activeSummary(plan) {
+  if (!plan) return null;
+  return { planId: plan.id, name: plan.name, mode: plan.mode || "week", cycleLen: plan.cycleLen || null, anchor: plan.anchor || null, layout: plan.layout || null, tpc: plan.days ? plan.days.filter(d => !d.rest).length : null, freq: plan.freq, splitLabel: plan.splitLabel, issues: plan.issues || [], kept: !!plan.kept };
+}
+
+async function init() {
+  let db = null, user = null, uid = null, owner = false;
+  try { if (window.claude && typeof window.claude.use === "function") [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch {}
+  try { if (user) { uid = await user.id(); owner = await user.isOwner(); } } catch {}
+  if (!db || !uid) { S.mode = "none"; render(); return; }
+  Object.assign(S, { mode: "db", db, uid, owner });
+  ui.tab = owner ? "clients" : "train";
+  const t = setTimeout(() => { S.note = "Deine Daten sind gerade nicht erreichbar. Die Anzeige aktualisiert sich, sobald die Verbindung steht."; render(); }, 10000);
+  const fresh = snap => { if (!snap.metadata.fromCache) { clearTimeout(t); S.note = ""; } };
+  const fail = e => { clearTimeout(t); S.note = "Daten konnten nicht geladen werden (" + ((e && e.code) || "Fehler") + "). Lade die Seite später neu."; S.profileLoaded = S.clientsLoaded = true; render(); };
+  db.doc("config/rules").onSnapshot(s => { fresh(s); S.rules = s.exists ? { ...clone(DEFAULT_RULES), ...clone(s.data()) } : clone(DEFAULT_RULES); S.rulesLoaded = true; render(); }, fail);
+  db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null; S.profileLoaded = true; render(); }, fail);
+  db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); render(); }, fail);
+  db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); render(); }, fail);
+  if (owner) db.collection("clients").onSnapshot(s => { fresh(s); S.clients = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.clientsLoaded = true; render(); }, fail);
+}
+
+/* ---------- ui state ---------- */
+const app = document.getElementById("app");
+const ui = { tab: "train", screen: null, wz: null, ses: null, rulesDraft: null, client: null, openLog: null, delArm: {} };
+function go(tab) { ui.tab = tab; ui.screen = null; render(); window.scrollTo(0, 0); }
+
+function render() {
+  if (ui.screen === "wizard" || ui.screen === "session" || ui.screen === "rules" || ui.screen === "program") return;
+  const w = el("div", { class: "wrap" });
+  if (S.mode === "loading") { w.append(el("h1", { text: "Trainings-Tracker" }), el("p", { class: "muted", text: "Wird geladen …" })); app.replaceChildren(w); return; }
+  if (S.mode === "none") {
+    w.append(el("h1", { text: "Trainings-Tracker" }), el("div", { class: "empty" }, el("h2", { text: "Anmeldung nötig" }),
+      el("p", { text: "Melde dich an. Deine Pläne und Trainings werden in deinem Konto gespeichert, damit dein Trainer sie sehen kann." })));
+    app.replaceChildren(w); return;
+  }
+  if (!S.profileLoaded) { w.append(el("h1", { text: "Trainings-Tracker" }), el("p", { class: "muted", text: "Daten werden geladen …" })); if (S.note) w.append(el("div", { class: "note", text: S.note })); app.replaceChildren(w); return; }
+  if (!S.profile && !S.owner) { renderOnboarding(w); app.replaceChildren(w); return; }
+
+  const tabs = S.owner
+    ? [["clients", "Kunden"], ["rules", "Split-Regeln"], ["train", "Training"], ["plans", "Pläne"], ["history", "Verlauf"]]
+    : [["train", "Training"], ["plans", "Pläne"], ["history", "Verlauf"]];
+  w.append(el("header", { class: "top" }, el("div", { class: "mark" },
+    el("span", { class: "eyebrow", text: S.owner ? "Trainer-Ansicht" : (S.profile && S.profile.name ? "Hallo " + S.profile.name : "Dein Training") }),
+    el("h1", { text: "Trainings-Tracker" }))));
+  w.append(el("nav", { class: "tabs" }, tabs.map(([k, l]) => el("button", { "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, l))));
+  if (S.note) w.append(el("div", { class: "note", text: S.note }));
+  if (S.owner && !S.profile && ["train", "plans", "history"].includes(ui.tab)) { renderOnboarding(w, true); app.replaceChildren(w); return; }
+
+  if (ui.screen === "client") renderClient(w);
+  else if (ui.tab === "clients") renderClients(w);
+  else if (ui.tab === "rules") renderRulesView(w);
+  else if (ui.tab === "plans") renderPlans(w);
+  else if (ui.tab === "history") renderHistory(w, S.logs, true);
+  else renderTrain(w);
+  app.replaceChildren(w);
+}
+
+/* ---------- onboarding ---------- */
+function renderOnboarding(w, coachSelf) {
+  const st = { name: "", goal: "" };
+  const err = el("span", { class: "err" });
+  if (!coachSelf) w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: "Willkommen" }), el("h1", { text: "Trainings-Tracker" }))));
+  w.append(el("div", { class: "card" },
+    el("h2", { text: coachSelf ? "Eigenes Profil zum Testen" : "Kurz zu dir" }),
+    el("p", { class: "muted", text: coachSelf ? "Lege ein Profil an, um die Kunden-Ansicht selbst auszuprobieren. Es erscheint dann auch in deiner Kundenliste." : "Dein Trainer sieht deinen Namen, deine Pläne und deine Trainings." }),
+    el("label", { for: "ob-name" }, "Name", el("input", { id: "ob-name", maxlength: "60", autocomplete: "name", oninput: e => st.name = e.target.value })),
+    el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Ziel (optional)" }),
+      el("div", { class: "mchips" }, GOALS.map(g => el("button", { class: "toggle", "aria-pressed": "false", onclick: e => {
+        st.goal = st.goal === g ? "" : g; e.currentTarget.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.textContent === st.goal)));
+      } }, g)))),
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: async () => {
+      if (!st.name.trim()) { err.textContent = "Bitte gib deinen Namen ein."; return; }
+      const ok = await writeProfile({ name: st.name.trim(), goal: st.goal, created: Date.now(), sessions: [], active: null });
+      if (ok) { ui.tab = "plans"; render(); openWizard(null); }
+    } }, "Weiter: Plan anlegen"), err)));
+}
+
+/* ---------- training tab ---------- */
+function activePlan() { const id = S.profile && S.profile.active && S.profile.active.planId; return S.plans.find(p => p.id === id) || S.plans[0] || null; }
+function cycleProgress(p, sessions, now) {
+  const C = p.cycleLen || (p.days && p.days.length), idx = ((daysBetween(dayStart(p.anchor), now) % C) + C) % C;
+  const start = addDays(dayStart(now), -idx);
+  return { idx, C, start, done: sessions.filter(t => t >= start).length, target: p.tpc || (p.days ? p.days.filter(d => !d.rest).length : Math.round(p.freq * C / 7)) };
+}
+function renderTrain(w) {
+  const plan = activePlan();
+  const sessions = (S.profile && S.profile.sessions) || [];
+  const now = Date.now();
+  if (!plan) {
+    w.append(el("div", { class: "empty" }, el("h2", { text: "Noch kein Trainingsplan" }),
+      el("p", { text: "Lege zuerst deinen Plan an. Du gibst an, wie oft du trainieren willst, und belegst deine Tage Schritt für Schritt mit passenden Einheiten." }),
+      el("div", { class: "row", style: "justify-content:center" }, el("button", { class: "primary", onclick: () => openWizard(null) }, "Eigenen Plan anlegen"), el("button", { onclick: () => openProgram(null) }, "Kraftblock (Periodisierung)"))));
+    return;
+  }
+  if (isProgram(plan)) { renderProgramTrain(w, plan); return; }
+  const draft = lsGet("tt-session-" + S.uid, null);
+  if (draft && draft.planId) w.append(el("div", { class: "card" }, el("div", { class: "between" }, el("strong", { text: "Unterbrochenes Training: " + draft.dayName }), el("span", { class: "muted small-t", text: "gestartet " + fdate(draft.at) + " " + ftime(draft.at) })),
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: () => { ui.ses = draft; openSession(); } }, "Fortsetzen"), el("button", { class: "ghost danger", onclick: () => { lsSet("tt-session-" + S.uid, null); render(); } }, "Verwerfen"))));
+
+  const cycCal = isCycle(plan) && !!plan.anchor;
+  let done, target, label, sub;
+  const pre = isCycle(plan) && plan.anchor ? daysBetween(now, plan.anchor) : 0;
+  if (cycCal && pre > 0) { done = 0; target = plan.days.filter(d => !d.rest).length; label = "Dein Zyklus startet " + (pre === 1 ? "morgen" : "am " + fdShort(plan.anchor)); sub = plan.name; }
+  else if (cycCal) { const cp = cycleProgress(plan, sessions, now); done = cp.done; target = cp.target; label = "Dieser Zyklus · Tag " + (cp.idx + 1) + " von " + cp.C; sub = "seit " + fdShort(cp.start); }
+  else { done = sessions.filter(t => t >= weekStart(now)).length; target = targetOf(plan); label = "Diese Woche"; sub = plan.name; }
+  w.append(el("div", { class: "card" },
+    el("div", { class: "between" }, el("span", { class: "eyebrow", text: label }), el("span", { class: "muted small-t", text: sub })),
+    el("div", { class: "row", style: "align-items:baseline" }, el("span", { class: "big num", text: done + " / " + (isCycle(plan) && !cycCal ? "≈" : "") + target }), el("span", { class: "muted", text: "Einheiten" })),
+    el("div", { style: "height:8px;background:var(--field);border-radius:99px;overflow:hidden" }, el("i", { style: "display:block;height:100%;background:var(--accent);width:" + (Math.min(1, done / target) * 100).toFixed(0) + "%" }))));
+
+  const last = S.logs.find(l => l.planId === plan.id);
+  const n = plan.days.length, rest = i => !!plan.days[i].rest;
+  let nextIdx = 0;
+  if (isCal(plan)) {
+    const today = calIdx(plan, now);
+    const doneToday = last && dayStart(last.at) === dayStart(now);
+    let nextOff = 0;
+    for (let k = Math.max(0, pre); k < n + Math.max(0, pre); k++) { const j = calIdx(plan, addDays(now, k)); if (!rest(j) && !(k === 0 && doneToday)) { nextIdx = j; nextOff = k; break; } }
+    const when = k => k === 0 ? "heute" : k === 1 ? "morgen" : fdShort(addDays(now, k));
+    const tag = j => cycCal ? " (Tag " + (j + 1) + " von " + n + ")" : "";
+    const msg = pre > 0 ? "Dein Zyklus startet " + when(pre) + " mit " + plan.days[0].name + " (Tag 1)." : doneToday ? "Heute erledigt. Nächstes Training: " + plan.days[nextIdx].name + ", " + when(nextOff) + "."
+      : rest(today) ? "Heute ist laut deinem Plan Ruhetag" + tag(today) + ". Nächstes Training: " + plan.days[nextIdx].name + ", " + when(nextOff) + "."
+      : "Heute dran: " + plan.days[today].name + tag(today) + ".";
+    const nextT = dayStart(addDays(now, nextOff));
+    w.append(el("div", { class: "card" }, el("span", { class: "eyebrow", text: cycCal ? "Dein " + n + "-Tage-Zyklus im Kalender" : "Dein Plan im Kalender" }),
+      calGrid(pre > 0 ? plan.anchor : now, 3, t => {
+        if (cycCal && dayStart(t) < dayStart(plan.anchor)) return null;
+        const i = calIdx(plan, t), d = plan.days[i];
+        return { text: shortOf(d), sub: cycCal ? "Tag " + (i + 1) : null, cls: (d.rest ? "rs" : "tr") + (dayStart(t) === dayStart(now) ? " today" : "") + (dayStart(t) === nextT && !d.rest ? " nx" : "") };
+      }),
+      el("p", { class: rest(today) && !doneToday && pre <= 0 ? "" : "muted small-t", style: rest(today) && !doneToday && pre <= 0 ? "color:var(--warn);font-weight:600" : null, text: msg }),
+      cycCal && shiftText(n) ? el("p", { class: "muted small-t", text: shiftText(n) }) : null,
+      cycCal ? el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Training verpasst oder Tag getauscht?" }),
+        el("button", { class: "small", onclick: () => shiftPlan(plan, 1) }, "Zyklus 1 Tag später"),
+        el("button", { class: "small ghost", onclick: () => shiftPlan(plan, -1) }, "1 Tag früher")) : null));
+    w.append(el("h2", { text: "Training starten" }));
+    const units = [], seenU = {};
+    for (let k = Math.max(0, pre); k < n + Math.max(0, pre); k++) { const j = calIdx(plan, addDays(now, k)), d = plan.days[j]; if (d.rest) continue; const u = d.key === "custom" ? "c" + j : (d.key || d.name) + (d.variant ? "#" + d.variant : ""); if (seenU[u]) continue; seenU[u] = 1; units.push([j, k]); }
+    w.append(el("div", { class: "daypick" }, units.map(([j, k]) => { const d = plan.days[j]; return el("button", { class: j === nextIdx ? "next" : null, onclick: () => startSession(plan, j) },
+      el("strong", { text: d.name }), el("span", { text: (j === nextIdx ? "Als Nächstes · " : "Nächster Termin: ") + when(k) + " · " + d.exercises.length + " Übungen" }), el("span", { text: d.muscles.join(", ") })); })));
+  } else {
+    const from = last ? last.dayIdx : -1;
+    for (let k = 1; k <= n; k++) { const j = (((from + k) % n) + n) % n; if (!rest(j)) { nextIdx = j; break; } }
+    if (isCycle(plan)) w.append(el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Dein Rhythmus" }),
+      el("div", { class: "chips" }, plan.days.map((d, i) => el("span", { class: "chip" + (i === nextIdx ? " acc" : d.rest ? "" : " ok"), text: d.rest ? "Pause" : d.name }))),
+      el("p", { class: "muted small-t", text: "Als Nächstes dran: " + plan.days[nextIdx].name + ". Bearbeite den Plan einmal und speichere ihn, dann zeigt die App deinen Zyklus mit echten Daten im Kalender." })));
+    w.append(el("h2", { text: "Training starten" }));
+    w.append(el("div", { class: "daypick" }, plan.days.map((d, i) => d.rest ? null : el("button", { class: i === nextIdx ? "next" : null, onclick: () => startSession(plan, i) },
+      el("strong", { text: d.name }), el("span", { text: (i === nextIdx ? "Als Nächstes dran · " : "") + d.exercises.length + " Übungen" }), el("span", { text: d.muscles.join(", ") })))));
+  }
+  if (S.logs.length) { w.append(el("h2", { text: "Zuletzt" })); renderHistory(w, S.logs.slice(0, 3), false); }
+}
+async function shiftPlan(plan, by) {
+  const anchor = addDays(planAnchor(plan), by);
+  const ok = await write(plan.id, () => S.db.doc(me() + "/plans/" + plan.id).update({ anchor, updated: Date.now() }));
+  if (!ok) return;
+  if (S.profile && S.profile.active && S.profile.active.planId === plan.id) await writeProfile({ active: { ...S.profile.active, anchor } });
+  const n = plan.days.length, i = ((daysBetween(anchor, Date.now()) % n) + n) % n;
+  toast("Zyklus verschoben: Heute ist Tag " + (i + 1) + " (" + plan.days[i].name + ").");
+}
+
+/* ---------- plans tab ---------- */
+function renderPlans(w) {
+  w.append(el("div", { class: "between" }, el("h2", { text: "Deine Pläne" }), el("div", { class: "row" }, el("button", { onclick: () => openProgram(null) }, "+ Kraftblock"), el("button", { class: "primary", onclick: () => openWizard(null) }, "+ Eigener Plan"))));
+  if (!S.plans.length) { w.append(el("div", { class: "empty" }, el("p", { text: "Noch kein Plan. Ein neuer Plan fragt die Trainingshäufigkeit ab und hilft dir, jeden Tag passend zu belegen." }))); return; }
+  const act = activePlan();
+  for (const p of S.plans) w.append(planCard(p, p === act, true));
+}
+function layoutLines(p) {
+  if (isWeekly(p)) {
+    const out = [];
+    for (let wk = 0; wk * 7 < p.days.length; wk++) out.push((p.days.length > 7 ? "Woche " + (wk + 1) + ": " : "Woche: ") + p.days.slice(wk * 7, wk * 7 + 7).map((d, i) => WDS[i] + " " + (d.rest ? "–" : d.name)).join(" · "));
+    return out;
+  }
+  if (isCycle(p)) return [p.days.length + "-Tage-Zyklus: " + p.days.map(d => d.rest ? "Pause" : d.name).join(" → ") + " → von vorn" + (p.anchor ? " · Start " + fdShort(p.anchor) : "")];
+  return [];
+}
+function unitLines(p) {
+  const out = [], idx = {};
+  p.days.forEach((d, i) => {
+    if (d.rest) return;
+    const u = d.key && d.key !== "custom" ? d.key + (d.variant ? "#" + d.variant : "") : "c" + i;
+    const tag = isWeekly(p) ? (p.days.length > 7 ? slotShort("week", i) : WDS[i]) : isCycle(p) ? "T" + (i + 1) : null;
+    if (idx[u] == null) { idx[u] = out.length; out.push({ name: d.name, tags: [], ex: d.exercises }); }
+    if (tag) out[idx[u]].tags.push(tag);
+  });
+  return out;
+}
+function planCard(p, isActive, editable) {
+  if (isProgram(p)) return programCard(p, isActive, editable);
+  const issues = p.issues || [];
+  return el("article", { class: "card" },
+    el("div", { class: "between" }, el("h3", { text: p.name }), el("div", { class: "chips" },
+      isActive ? el("span", { class: "chip acc", text: "Aktiv" }) : null,
+      issues.length ? el("span", { class: "chip warn", text: p.kept ? "Split trotz Hinweis" : "Hinweise" }) : el("span", { class: "chip ok", text: "Split passt" }))),
+    el("div", { class: "meta num" }, el("span", {}, el("b", { text: freqText(p) })), el("span", {}, el("b", { text: p.splitLabel }))),
+    layoutLines(p).map(t => el("div", { class: "small-t muted", text: t })),
+    el("div", { class: "stack", style: "gap:4px" }, unitLines(p).map(u => el("div", { class: "small-t" }, el("strong", { text: u.name + (u.tags.length ? " (" + u.tags.join(", ") + ")" : "") + ": " }), el("span", { class: "muted", text: u.ex.map(x => x.name).join(", ") || "keine Übungen" })))),
+    issues.length ? el("div", { class: "small-t", style: "color:var(--warn)" }, issues.join(" ")) : null,
+    editable ? el("div", { class: "row" },
+      isActive ? null : el("button", { class: "small", onclick: () => writeProfile({ active: activeSummary(p) }).then(() => toast("Aktiver Plan geändert")) }, "Als aktiv setzen"),
+      el("button", { class: "small", onclick: () => openWizard(p) }, "Bearbeiten"),
+      el("button", { class: "small ghost danger", onclick: ev => {
+        if (ui.delArm[p.id]) { delete ui.delArm[p.id]; deletePlan(p); return; }
+        ui.delArm[p.id] = true; ev.currentTarget.textContent = "Wirklich löschen?";
+        setTimeout(() => { if (ui.delArm[p.id]) { delete ui.delArm[p.id]; render(); } }, 4000);
+      } }, "Löschen")) : null);
+}
+async function deletePlan(p) {
+  const ok = await write(p.id, () => S.db.doc(me() + "/plans/" + p.id).delete());
+  if (ok && S.profile && S.profile.active && S.profile.active.planId === p.id) {
+    const other = S.plans.find(x => x.id !== p.id);
+    await writeProfile({ active: activeSummary(other) });
+  }
+  toast("Plan gelöscht");
+}
+
+/* ---------- exercises in own plans: sets 1–10, warm-up/working per set, target reps ---------- */
+const REP_CHOICES = [3, 5, 8, 10, 12];
+const newEx = () => ({ name: "", warm: 2, work: 1, reps: "8" });
+/* Aufwärmsätze: +4/+2 Wdh. über dem Arbeitssatz, RIR 5–6 bzw. 2–3 im letzten; 1 Arbeitssatz bis RIR 0, mehrere nach Regel-RIR */
+function buildSets(x) {
+  const nW = x.warm, nA = x.work, r = +x.reps || 0, R = S.rules;
+  const workRir = nA === 1 ? "0" : (R.rirMin === R.rirMax ? String(R.rirMin) : R.rirMin + "–" + R.rirMax);
+  const types = [...Array(nW).fill("W"), ...Array(nA).fill("A")];
+  return { types, reps: types.map((t, k) => t === "A" ? (r || "") : (r ? r + 2 * (nW - k) : "")), rir: types.map((t, k) => t === "A" ? workRir : k === nW - 1 ? "2–3" : "5–6") };
+}
+function normEx(x) {
+  if (x.warm == null || x.work == null) {
+    const t = Array.isArray(x.types) && x.types.length ? x.types : Array.from({ length: Math.max(1, parseInt(x.sets, 10) || 1) }, () => "A");
+    x.warm = t.filter(v => v === "W").length; x.work = Math.max(1, t.length - x.warm);
+  }
+  x.warm = Math.max(0, Math.min(3, x.warm)); x.work = Math.max(1, Math.min(10 - x.warm, x.work));
+  if (!REP_CHOICES.includes(+x.reps)) x.reps = REP_CHOICES.includes(parseInt(x.reps, 10)) && String(x.reps).trim() === String(parseInt(x.reps, 10)) ? String(parseInt(x.reps, 10)) : "";
+  const b = buildSets(x); x.types = b.types; x.sets = b.types.length; x.setReps = b.reps; x.setRir = b.rir;
+}
+function setCount(x, n) { x.sets = n; x.types = Array.from({ length: n }, (_, k) => x.types[k] || "A"); }
+/* ---------- plan wizard ---------- */
+const emptySlot = () => ({ key: null, muscles: [] });
+const unitId = (s, i) => s.key === "custom" ? "custom" + i : s.key + (s.variant ? "#" + s.variant : "");
+function openWizard(plan) {
+  const bank = {};
+  if (plan) plan.days.forEach(d => { if (!d.rest && d.exercises && d.exercises.length && !bank[d.name]) bank[d.name] = clone(d.exercises); });
+  let z;
+  if (plan && (isWeekly(plan) || isCycle(plan))) {
+    let days = plan.days;
+    if (!isCycle(plan) && days.length === 14 && days.slice(0, 7).every((d, k) => (d.key || d.name) === (days[k + 7].key || days[k + 7].name))) days = days.slice(0, 7);
+    const slots = days.map(d => { const key = d.rest ? "rest" : (d.key && (TYPES[d.key] || d.key === "custom") ? d.key : "custom"); return { key, muscles: d.rest ? [] : [...d.muscles], ...(key === "custom" && d.name ? { label: d.name.split(" · ")[0].replace(/ \d$/, "") } : {}), ...(d.variant ? { variant: d.variant } : {}), ...(d.focus ? { focus: d.focus } : {}) }; });
+    const ex = {};
+    days.forEach((d, i) => { const s = slots[i]; if (isTrain(s) && !ex[unitId(s, i)]) ex[unitId(s, i)] = clone(d.exercises || []); });
+    z = { id: plan.id, created: plan.created, anchor: plan.anchor || (isCycle(plan) ? dayStart(Date.now()) : null), name: plan.name, mode: plan.mode || "week", freq: isCycle(plan) ? plan.days.filter(d => !d.rest).length : plan.freq, slots, ex, kept: !!plan.kept };
+  } else if (plan) {
+    z = { id: plan.id, created: plan.created, name: plan.name, mode: "week", freq: Math.min(7, Math.max(1, Math.round(plan.freq) || 3)), slots: Array.from({ length: 7 }, emptySlot), ex: {}, kept: false };
+  } else z = { id: null, name: "", mode: "week", freq: 0, anchor: null, slots: Array.from({ length: 7 }, emptySlot), ex: {}, kept: false };
+  z.bank = bank; z.err = ""; z.msel = []; z.info = ""; z.cursor = z.slots.findIndex(s => !s.key);
+  ui.wz = z; ui.screen = "wizard"; renderWizard(); window.scrollTo(0, 0);
+}
+function closeWizard() { ui.screen = null; ui.wz = null; render(); window.scrollTo(0, 0); }
+function assign(i, key, muscles) {
+  const z = ui.wz, s = z.slots[i];
+  delete s.auto; if (s.key !== key) { delete s.variant; delete s.focus; }
+  s.key = key || null;
+  s.muscles = !key || key === "rest" ? [] : key === "custom" ? (muscles || []) : [...TYPES[key].m];
+  if (isTrain(s)) { const u = unitId(s, i); if (!z.ex[u]) z.ex[u] = key !== "custom" && z.bank[TYPES[key].label] ? clone(z.bank[TYPES[key].label]) : []; }
+  z.kept = false;
+}
+function applyFull(picks) { picks.forEach((o, i) => { if (ui.wz.slots[i].key !== o.key) assign(i, o.key, o.muscles); }); }
+function renderWizard() {
+  const z = ui.wz, R = S.rules, cyc = z.mode === "cycle";
+  if (!z.step) z.step = 1;
+  const ready = cyc ? z.slots.length > 0 && z.freq > 0 : z.freq > 0;
+  const C = z.slots.length;
+  const lab = i => cyc ? "Tag " + (i + 1) : WD[i % 7] + (C > 7 ? " (Woche " + (Math.floor(i / 7) + 1) + ")" : ""), short = i => cyc ? "T" + (i + 1) : WDS[i % 7];
+  const setMode = m => { if (z.mode === m) return; z.mode = m; z.kept = false; z.freq = 0; z.anchor = m === "cycle" ? dayStart(Date.now()) : null; z.slots = Array.from({ length: m === "week" ? 7 : 8 }, emptySlot); z.cursor = 0; z.info = ""; renderWizard(); };
+  const restart = () => { z.slots = Array.from({ length: C }, emptySlot); z.cursor = 0; z.info = ""; z.msel = []; z.kept = false; z.prevTrain = null; z.recDay = null; };
+  const units = [], seenU = {};
+  z.slots.forEach((s, i) => { if (!isTrain(s)) return; const u = unitId(s, i); if (!seenU[u]) { seenU[u] = { u, key: s.key, label: selLabel(s), muscles: s.muscles, days: [] }; units.push(seenU[u]); } seenU[u].days.push(z.mode === "week" && C === 7 ? WDS[i] : slotShort(z.mode, i)); });
+  const allEx = () => units.flatMap(un => (z.ex[un.u] || []).filter(x => x.name.trim()));
+  const ev = ready && z.slots.every(s => s.key) ? analyze(z.mode, z.freq, z.slots, R) : null;
+  const valid = {
+    1: ready,
+    2: !!ev && !ev.blocking && (!ev.issues.length || z.kept),
+    3: units.length > 0 && units.every(un => (z.ex[un.u] || []).some(x => x.name.trim())),
+    4: true,
+    5: allEx().every(x => REP_CHOICES.includes(+x.reps))
+  };
+  const canGo = n => { for (let k = 1; k < n; k++) if (!valid[k]) return false; return true; };
+  if (!canGo(z.step)) z.step = [1, 2, 3, 4, 5].find(n => !valid[n]) || 1;
+  const TITLES = { 1: "Wie oft", 2: "Trainingstage", 3: "Übungen", 4: "Sätze", 5: "Wiederholungen" };
+
+  const w = el("div", { class: "wrap" });
+  w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: (z.id ? "Plan bearbeiten" : "Neuer Plan") + " · Schritt " + z.step + " von 5" }), el("h1", { text: TITLES[z.step] }))));
+  w.append(el("div", { class: "steps", role: "group", "aria-label": "Schritte" }, [1, 2, 3, 4, 5].map(n => el("button", { class: "stepdot" + (n === z.step ? " cur" : "") + (n < z.step || (canGo(n + 1) && valid[n]) ? " done" : ""), disabled: canGo(n) ? null : true, "aria-label": "Schritt " + n + ": " + TITLES[n], onclick: () => { z.step = n; z.err = ""; renderWizard(); window.scrollTo(0, 0); } }, el("b", { text: String(n) }), el("span", { text: { 1: "Wie oft", 2: "Tage", 3: "Übungen", 4: "Sätze", 5: "Wdh." }[n] })))));
+
+  if (z.step === 1) {
+    w.append(el("div", { class: "seg wide2", role: "group", "aria-label": "Planungsart" },
+      el("button", { class: "toggle", "aria-pressed": String(!cyc), onclick: () => setMode("week") }, "Pro Woche (7 Tage)"),
+      el("button", { class: "toggle", "aria-pressed": String(cyc), onclick: () => setMode("cycle") }, "Zyklus (z. B. 8 Tage)")));
+    w.append(el("h2", { text: cyc ? "Wie ist dein Zyklus aufgebaut?" : "Wie oft pro Woche trainierst du?" }));
+    if (!cyc) w.append(
+      el("div", { class: "freq", role: "group", "aria-label": "Einheiten pro Woche" }, [1, 2, 3, 4, 5, 6, 7].map(n =>
+        el("button", { class: "toggle num", "aria-pressed": String(z.freq === n), onclick: () => { if (z.freq !== n) { z.freq = n; restart(); } z.step = 2; renderWizard(); window.scrollTo(0, 0); } }, String(n)))),
+      el("p", { class: "small-t muted", text: "Dein Plan wiederholt sich jede Woche. Für Splits wie Push – Pull – Beine – Pause oben auf „Zyklus“ wechseln." }));
+    else w.append(
+      el("span", { class: "eyebrow", text: "Tage pro Zyklus" }),
+      el("div", { class: "lenpick", role: "group", "aria-label": "Zykluslänge" }, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(n =>
+        el("button", { class: "toggle num", "aria-pressed": String(C === n), onclick: () => { z.slots = Array.from({ length: n }, emptySlot); if (z.freq >= n) z.freq = 0; z.cursor = 0; z.info = ""; renderWizard(); } }, String(n)))),
+      el("span", { class: "eyebrow", text: "Davon Trainingstage" }),
+      el("div", { class: "lenpick", role: "group", "aria-label": "Trainingstage pro Zyklus" }, Array.from({ length: C - 1 }, (_, k) => k + 1).map(n =>
+        el("button", { class: "toggle num", "aria-pressed": String(z.freq === n), onclick: () => { if (z.freq !== n) { z.freq = n; restart(); } renderWizard(); } }, String(n)))),
+      el("label", { for: "wz-start", style: "max-width:16rem" }, "Start (Tag 1)", el("input", { id: "wz-start", type: "date", value: isoDate(z.anchor || Date.now()), onchange: e => { const t = parseIso(e.target.value); if (t) { z.anchor = t; renderWizard(); } } })),
+      shiftText(C) ? el("p", { class: "small-t muted", text: shiftText(C) }) : null,
+      null);
+  }
+
+  if (z.step === 2) {
+    if (z.cursor == null || z.cursor >= C) z.cursor = z.slots.findIndex(s => !s.key);
+    w.append(el("p", { class: "muted", text: (cyc ? z.freq + " Trainingstage in " + C + " Tagen. " : z.freq + "× pro Woche. ") + "Tippe für jeden Trainingstag an, was du trainierst. Die Pausen setzt die App." }));
+    w.append(el("div", { class: "daystrip", style: "grid-template-columns:repeat(" + Math.min(C, 7) + ",minmax(0,1fr))" }, z.slots.map((sl, i) =>
+      el("button", { class: "dstep" + (i === z.cursor ? " cur" : "") + (isTrain(sl) ? " tr" : sl.key === "rest" ? " rs" : ""), "aria-label": lab(i) + ": " + (sl.key ? selLabel(sl) : "offen"), onclick: () => { z.cursor = i; z.msel = []; z.info = ""; renderWizard(); } },
+        el("b", { text: short(i) }), el("span", { text: !sl.key ? "–" : sl.key === "rest" ? "Pause" : shortOf({ key: sl.key, name: selLabel(sl), variant: sl.variant }) })))));
+    if (z.info) w.append(el("p", { class: "flow-info", text: z.info }));
+    if (z.cursor >= 0) w.append(dayCard(z.cursor, lab));
+    if (ev) w.append(evalPanel());
+    w.append(el("div", { class: "row" },
+      el("button", { class: "small", onclick: () => { const r = fillPlan(z.slots.map(emptySlot), z, R); if (!r) { toast("Dafür gibt es keinen Plan, der alle Regeln erfüllt."); return; } z.slots = z.slots.map(emptySlot); applyFull(r); z.cursor = -1; z.info = ""; renderWizard(); } }, cyc ? "Ganzen Zyklus vorschlagen" : "Ganze Woche vorschlagen"),
+      z.slots.some(sl => sl.key) ? el("button", { class: "small ghost", onclick: () => { restart(); renderWizard(); } }, "Neu beginnen") : null));
+    w.append(el("details", { class: "more" }, el("summary", { text: "Fertige Split-Vorlagen" }),
+      el("div", { class: "row" }, Object.entries(TEMPLATES).filter(([k]) => k !== "gkab").map(([k, t]) => el("button", { class: "small", title: t.types.map(x => TYPES[x].label).join(" · "), onclick: () => {
+        const prefs = prefKeys(z.mode, z.freq, R); let r = null;
+        for (let off = 0; off < t.types.length && !r; off++) r = solve(z.slots.map(emptySlot), z.mode, z.freq, R, prefs, t.types, off);
+        if (!r) { toast(t.label + " passt nicht zu " + (cyc ? "diesem Zyklus" : z.freq + "× pro Woche") + " und den Pausenregeln."); return; }
+        z.slots = z.slots.map(emptySlot); applyFull(r); z.cursor = -1; z.info = ""; renderWizard();
+      } }, t.label)))));
+  }
+
+  if (z.step === 3) {
+    w.append(el("p", { class: "muted", text: "Trag die Übungen je Einheit ein. Optional kannst du jede Einheit in Variante 1 und 2 mit unterschiedlichem Fokus aufteilen: bei mehreren Terminen pro Woche im Wechsel, sonst Woche für Woche abwechselnd." }));
+    const occ = key => z.slots.map((x, k) => k).filter(k => z.slots[k].key === key);
+    const dup = x => ({ ...x, muscles: [...(x.muscles || [])] });
+    const split = key => {
+      if (occ(key).length === 1) { z.slots = [...z.slots.map(dup), ...z.slots.map(dup)]; if (cyc) z.freq *= 2; z.doubled = (z.doubled || 0) + 1; }
+      const ids = occ(key), base = z.ex[key] || []; ids.forEach((k, n) => { z.slots[k].variant = n % 2 + 1; }); z.ex[key + "#1"] = clone(base); z.ex[key + "#2"] = z.ex[key + "#2"] || []; renderWizard(); };
+    const merge = key => {
+      const v1 = z.ex[key + "#1"] || []; occ(key).forEach(k => { delete z.slots[k].variant; delete z.slots[k].focus; }); z.ex[key] = clone(v1);
+      const half = z.slots.length / 2, same = (a, b) => a.key === b.key && (a.variant || 0) === (b.variant || 0) && (a.focus || "") === (b.focus || "") && (a.key !== "custom" || a.muscles.join() === b.muscles.join());
+      if (z.doubled && z.slots.length % 2 === 0 && z.slots.slice(0, half).every((x, k) => same(x, z.slots[k + half]))) { z.slots = z.slots.slice(0, half); if (cyc) z.freq = z.freq / 2; z.doubled--; }
+      renderWizard();
+    };
+    units.forEach(un => {
+      const ex = z.ex[un.u] || (z.ex[un.u] = []);
+      if (!ex.length) ex.push(newEx());
+      const first = z.slots.find((x, k) => unitId(x, k) === un.u), isVar = first && first.variant;
+      const canSplit = un.key !== "custom" && !isVar, single = occ(un.key).length === 1;
+      const prim = un.key !== "custom" ? primOfKey(un.key) : un.muscles;
+      const box = el("div", { class: "card" }, el("div", { class: "between" }, el("h3", { text: un.label }), el("span", { class: "muted small-t", text: un.days.join(", ") })),
+        el("span", { class: "muted small-t", text: musText(un.key, un.muscles) }),
+        un.key !== "custom" ? el("button", { class: "switch", role: "switch", "aria-checked": String(!!isVar), onclick: () => isVar ? merge(un.key) : split(un.key) },
+          el("span", { class: "knob", "aria-hidden": "true" }), el("span", {}, TYPES[un.key].label + " 1 / 2" + (isVar ? "" : single ? " (wöchentlich abwechselnd)" : " (im Wechsel)"))) : null,
+        isVar ? el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Fokus:" }),
+          [null, ...prim].map(m => el("button", { class: "small toggle", "aria-pressed": String((first.focus || null) === m), onclick: () => { occ(un.key).filter(k => z.slots[k].variant === first.variant).forEach(k => { if (m) z.slots[k].focus = m; else delete z.slots[k].focus; }); renderWizard(); } }, m || "ohne")),
+) : null);
+      ex.forEach((x, j) => {
+        const id = "wz-x-" + un.u + "-" + j;
+        box.append(el("div", { class: "exname" },
+          el("input", { id: id + "n", list: "exlist", value: x.name, maxlength: "60", placeholder: "Übung " + (j + 1), "aria-label": "Übung " + (j + 1), oninput: e => { x.name = e.target.value; const btn = document.querySelector(".bar button.primary"); if (btn) btn.disabled = !units.every(u2 => (z.ex[u2.u] || []).some(q => q.name.trim())); } }),
+          ex.length > 1 ? el("button", { class: "small ghost danger", "aria-label": "Übung entfernen", onclick: () => { ex.splice(j, 1); renderWizard(); } }, "✕") : null));
+      });
+      box.append(el("div", {}, el("button", { class: "small", onclick: () => { ex.push(newEx()); renderWizard(); const n = document.getElementById("wz-x-" + un.u + "-" + (ex.length - 1) + "n"); if (n) n.focus(); } }, "+ Übung")));
+      w.append(box);
+    });
+  }
+
+  if (z.step === 4) {
+    const list = allEx();
+    w.append(el("div", { class: "note" }, el("strong", { text: "Empfehlung: 2 Aufwärmsätze + 1 Arbeitssatz. " }), "Aufwärmen mit 12 Wdh. (RIR 5–6) und 10 Wdh. (RIR 2–3), dann ein Arbeitssatz mit 8 Wdh. bis RIR 0. Das gibt einen starken Reiz bei wenig Ermüdung."));
+    w.append(el("div", {}, el("button", { class: "small", onclick: () => { list.forEach(x => { x.warm = 2; x.work = 1; normEx(x); }); renderWizard(); } }, "Für alle übernehmen: 2 Aufwärm + 1 Arbeit")));
+    units.forEach(un => (z.ex[un.u] || []).filter(x => x.name.trim()).forEach(x => {
+      normEx(x);
+      w.append(el("div", { class: "card" },
+        el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t", text: un.label })),
+        el("div", { class: "cnt" }, el("span", { class: "small-t muted", text: "Aufwärmsätze" }), el("div", { class: "seg" }, [0, 1, 2, 3].map(n => el("button", { class: "toggle", "aria-pressed": String(x.warm === n), onclick: () => { x.warm = n; normEx(x); renderWizard(); } }, String(n))))),
+        el("div", { class: "cnt" }, el("span", { class: "small-t muted", text: "Arbeitssätze" }), el("div", { class: "seg" }, [1, 2, 3, 4, 5].map(n => el("button", { class: "toggle", "aria-pressed": String(x.work === n), onclick: () => { x.work = n; normEx(x); renderWizard(); } }, String(n))))),
+        setPreview(x)));
+    }));
+  }
+
+  if (z.step === 5) {
+    const list = allEx();
+    w.append(el("p", { class: "muted", text: "Wähle die Ziel-Wiederholungen im Arbeitssatz. Die Aufwärmsätze passen sich an. Schaffst du das Ziel zweimal hintereinander, schlägt die App mehr Gewicht vor." }));
+    w.append(el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Für alle:" }), REP_CHOICES.map(r => el("button", { class: "small", onclick: () => { list.forEach(x => { x.reps = String(r); normEx(x); }); renderWizard(); } }, r + " Wdh."))));
+    units.forEach(un => (z.ex[un.u] || []).filter(x => x.name.trim()).forEach(x => {
+      normEx(x);
+      w.append(el("div", { class: "card" },
+        el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t", text: un.label })),
+        el("div", { class: "seg wide", role: "group", "aria-label": "Ziel-Wiederholungen " + x.name }, REP_CHOICES.map(r => el("button", { class: "toggle", "aria-pressed": String(+x.reps === r), onclick: () => { x.reps = String(r); normEx(x); renderWizard(); } }, String(r)))),
+        setPreview(x)));
+    }));
+    w.append(el("label", { for: "wz-name" }, "Name des Plans (optional)", el("input", { id: "wz-name", value: z.name, maxlength: "60", placeholder: "z. B. Muskelaufbau Winter", oninput: e => z.name = e.target.value })));
+  }
+
+  const back = () => { z.err = ""; if (z.step > 1) { z.step--; renderWizard(); window.scrollTo(0, 0); } else closeWizard(); };
+  const next = () => { if (z.step === 3) valid[3] = units.length > 0 && units.every(un => (z.ex[un.u] || []).some(x => x.name.trim())); if (!valid[z.step]) { z.err = z.step === 1 ? "Wähle, wie oft du trainierst." : z.step === 2 ? (ev && ev.blocking ? ev.issues[0] : ev && ev.issues.length ? "Übernimm den Vorschlag oder bestätige, dass du deinen Plan behalten willst." : "Lege jeden Tag fest.") : z.step === 3 ? "Trag für jede Einheit mindestens eine Übung ein." : "Wähle bei jeder Übung die Ziel-Wiederholungen."; renderWizard(); return; } z.err = ""; z.step++; renderWizard(); window.scrollTo(0, 0); };
+  w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
+    el("button", { class: "ghost", onclick: back }, z.step > 1 ? "Zurück" : "Abbrechen"),
+    z.err ? el("span", { class: "err", text: z.err }) : null, el("span", { class: "spacer" }),
+    z.step < 5 ? el("button", { class: "primary", disabled: valid[z.step] ? null : true, onclick: next }, "Weiter") : el("button", { class: "primary", onclick: saveWizard }, "Plan speichern"))));
+  const y = window.scrollY;
+  app.replaceChildren(w);
+  window.scrollTo(0, y);
+}
+function setPreview(x) {
+  return el("div", { class: "setprev" }, x.types.map((t, k) => el("span", { class: "sp " + (t === "W" ? "w" : "a") },
+    el("b", { text: t === "W" ? "Aufwärm " + (k + 1) : "Arbeit " + (k - x.warm + 1) }), (x.setReps[k] || "–") + " Wdh. · RIR " + x.setRir[k])));
+}
+function dayRow(i, recs) {
+  const z = ui.wz, R = S.rules, s = z.slots[i], cyc = z.mode === "cycle", C = z.slots.length;
+  const good = recs ? recPicks(recs) : [];
+  const sel = el("select", { id: "wz-sel-" + i, "aria-label": "Einheit für " + slotName(z.mode, i), onchange: e => { assign(i, e.target.value || null); renderWizard(); } });
+  sel.append(el("option", { value: "", selected: !s.key ? true : null }, "– Einheit wählen –"));
+  if (good.length) sel.append(el("optgroup", { label: recs.anyFeasible ? "Empfohlen" : "Am ehesten passend" }, good.map(o => el("option", { value: o.key }, "★ " + optLabel(o.key)))));
+  GROUPS.forEach((g, gi) => sel.append(el("optgroup", { label: g }, Object.entries(TYPES).filter(([, t]) => t.g === gi).map(([k, t]) =>
+    el("option", { value: k, selected: s.key === k ? true : null }, t.label + (t.m.length < 10 && (t.m.length > 1 || t.s) ? " – " + musText(k) : ""))))));
+  sel.append(el("optgroup", { label: "Sonstiges" }, el("option", { value: "rest", selected: s.key === "rest" ? true : null }, "Ruhetag"), el("option", { value: "custom", selected: s.key === "custom" ? true : null }, "Eigene Auswahl …")));
+  const box = el("div", { class: "slot" + (recs ? " active" : "") + (s.key === "rest" ? " is-rest" : "") });
+  box.append(el("div", { class: "slot-row" }, el("label", { class: "slot-day", for: "wz-sel-" + i }, cyc ? "Tag " + (i + 1) : WDS[i % 7], cyc && z.anchor ? el("span", { class: "slot-date", text: fdShort(addDays(z.anchor, i)) }) : null), sel));
+  if (s.key === "custom") box.append(el("div", { class: "mchips", style: "padding:0 12px 12px" }, MUSCLES.map(m => el("button", { class: "toggle", "aria-pressed": String(s.muscles.includes(m)), onclick: () => {
+    s.muscles = s.muscles.includes(m) ? s.muscles.filter(x => x !== m) : [...s.muscles, m]; z.kept = false; renderWizard();
+  } }, m))));
+  const G = restDaysOf(R);
+  if (isTrain(s) && G > 0 && C > 1) {
+    const js = [];
+    for (let d = 1; d <= G && d < C; d++) for (const j of [(i - d + C) % C, (i + d) % C]) if (j !== i && !js.includes(j) && isTrain(z.slots[j])) js.push(j);
+    const clashes = js.map(j => ({ j, ov: primOf(z.slots[j]).filter(m => primOf(s).includes(m)) })).filter(x => x.ov.length);
+    if (clashes.length) box.append(el("p", { class: "row-warn", text: clashes.map(x => x.ov.join(", ") + " auch an " + slotShort(z.mode, x.j) + " (" + selLabel(z.slots[x.j]) + "): unter " + hoursTxt(G) + " Pause").join(" · ") }));
+  }
+  const SG2 = secRestOf(R);
+  if (isTrain(s) && SG2 > 0 && C > 1) {
+    const info = [];
+    for (let d = 1; d <= SG2 && d < C; d++) for (const j of [(i - d + C) % C, (i + d) % C]) {
+      if (j === i || !isTrain(z.slots[j])) continue;
+      const ov = mildOv(s.key, s.muscles, z.slots[j].key, z.slots[j].muscles);
+      if (ov.length) info.push(ov.join(", ") + " auch an " + slotShort(z.mode, j) + " (" + selLabel(z.slots[j]) + "), " + d * 24 + " h Abstand: ok bei gemäßigter Mitbelastung, optimal " + hoursTxt(SG2));
+    }
+    if (info.length) box.append(el("p", { class: "row-info", text: info.join(" · ") }));
+  }
+  if (recs) {
+    const prevTxt = recs.restFirst ? "Nach " + recs.streak + " Trainingstag" + (recs.streak > 1 ? "en" : "") + " am Stück ist eine Pause dran:"
+      : recs.prev != null ? "Nach " + selLabel(z.slots[recs.prev]) + " (" + slotShort(z.mode, recs.prev) + ") passt jetzt:" : "Vorschlag für diesen Tag:";
+    box.append(el("div", { class: "recs" },
+      el("span", { class: "eyebrow", text: recs.anyFeasible ? prevTxt : "Nicht mehr jede Regel erfüllbar. Am ehesten passt:" }),
+      good.length ? el("div", { class: "row" }, good.map((o, k) => el("button", { class: "small" + (k === 0 ? " primary" : ""), onclick: () => { assign(i, o.key); renderWizard(); } },
+        optLabel(o.key) + (o.mild && o.mild.length ? " · " + o.mild.join(", ") + " erst nach 24 h" : "")))) : el("p", { class: "small-t muted", text: "Ändere einen der vorherigen Tage oder nutze „Komplett vorschlagen“." }),
+      good.length && good[0].key !== "rest" ? el("p", { class: "small-t muted", text: optLabel(good[0].key) + ": " + musText(good[0].key, good[0].muscles) }) : null));
+  }
+  return box;
+}
+const PRESETS = ["gk", "ok", "uk", "push", "pull"];
+const MUSCLE_CHIPS = { brust: "Brust", ruecken: "Rücken", schultern: "Schultern", arme: "Arme", beine: "Beine", bauch: "Bauch & Core" };
+function dayCard(i, lab) {
+  const z = ui.wz, R = S.rules, sl = z.slots[i];
+  const r = fillPlan(z.slots.map((x, k) => k === i ? emptySlot() : x), z, R), sug = r ? r[i].key : null;
+  const pick = key => {
+    if (key !== "rest" && z.prevTrain != null && i > z.prevTrain) for (let k = z.prevTrain + 1; k < i; k++) if (!z.slots[k].key || z.slots[k].auto) { assign(k, "rest"); z.slots[k].auto = true; }
+    const off = key !== "rest" && z.recDay != null && i !== z.recDay ? z.recDay : null;
+    assign(i, key); z.msel = [];
+    if (off != null && !z.slots[off].key) { /* recommended day stays open and is re-planned */ } if (key === "rest") { z.info = lab(i) + ": Pause."; z.cursor = nextOpen(i); } else { advanceFrom(i, lab); if (off != null) z.info = "Du trainierst am " + lab(i) + " statt am empfohlenen " + lab(off) + ". " + z.info; } renderWizard(); };
+  const presets = [...(sug && sug !== "rest" && !PRESETS.includes(sug) && !MUSCLE_CHIPS[sug] ? [sug] : []), ...PRESETS];
+  const ms = z.msel || (z.msel = []);
+  const card = el("div", { class: "card daycard" },
+    el("h3", { text: lab(i) + ": Was trainierst du?" }),
+    z.recDay != null && i !== z.recDay && !isTrain(sl) ? el("p", { class: "small-t", style: "color:var(--warn)", text: "Empfohlen wäre " + lab(z.recDay) + ". Du kannst trotzdem hier trainieren; die App plant den Rest der Woche danach neu." }) : null,
+    z.prevTrain != null && i === z.recDay ? (() => {
+      const alt = z.slots.map((x, k) => k).filter(k => k > z.prevTrain && k !== i && (!z.slots[k].key || z.slots[k].auto));
+      return alt.length ? el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Lieber an einem anderen Tag?" }), alt.map(k => el("button", { class: "small ghost", onclick: () => { z.cursor = k; z.msel = []; renderWizard(); } }, lab(k)))) : null;
+    })() : null,
+    sug ? el("div", { class: "flow-sug" }, el("span", { text: "Vorschlag:" }), el("button", { class: "small primary", onclick: () => pick(sug) }, optLabel(sug))) : null,
+    el("div", { class: "pickgrid" }, presets.map(k => el("button", { class: "pick" + (k === sug ? " sug" : "") + (sl.key === k ? " on" : ""), onclick: () => pick(k) }, TYPES[k].label))),
+    el("span", { class: "small-t muted", text: "Oder einzelne Muskeln antippen und übernehmen:" }),
+    el("div", { class: "pickgrid" }, Object.entries(MUSCLE_CHIPS).map(([k, l]) => el("button", { class: "pick" + (ms.includes(k) ? " on" : "") + (k === sug ? " sug" : ""), "aria-pressed": String(ms.includes(k)), onclick: () => { z.msel = ms.includes(k) ? ms.filter(x => x !== k) : [...ms, k]; renderWizard(); } }, l))),
+    el("div", { class: "row" },
+      ms.length ? el("button", { class: "primary small", onclick: () => {
+        const mus = [...new Set(ms.flatMap(k => TYPES[k].m))], mask = maskOf(mus);
+        const hit = ms.length === 1 ? ms[0] : Object.keys(TYPES).find(k => maskOf(TYPES[k].m) === mask && TYPES[k].g > 0);
+        if (hit) pick(hit); else { assign(i, "custom", mus); z.slots[i].label = ms.map(k => MUSCLE_CHIPS[k]).join(" + "); z.msel = []; advanceFrom(i, lab); renderWizard(); }
+      } }, ms.map(k => MUSCLE_CHIPS[k]).join(" + ") + " übernehmen") : null,
+      el("button", { class: "small" + (sug === "rest" ? " primary" : ""), onclick: () => pick("rest") }, "Ruhetag"),
+      sl.key ? el("button", { class: "small ghost", onclick: () => { assign(i, null); z.info = ""; renderWizard(); } }, "Tag leeren") : null));
+  return card;
+}
+function nextOpen(i) { const z = ui.wz, C = z.slots.length; for (let k = 1; k <= C; k++) { const j = (i + k) % C; if (!z.slots[j].key) return j; } return -1; }
+/* after a training day: put the fitting rest days in and jump to the next training day */
+function advanceFrom(i, lab) {
+  const z = ui.wz; z.prevTrain = i;
+  z.slots.forEach((x, k) => { if (k > i && x.auto) { x.key = null; x.muscles = []; delete x.auto; } });
+  const R = S.rules, C = z.slots.length, target = z.mode === "week" ? z.freq * C / 7 : z.freq;
+  const done = z.slots.filter(isTrain).length;
+  if (done >= target) {
+    const rests = []; z.slots.forEach((x, k) => { if (!x.key) { assign(k, "rest"); x.auto = true; rests.push(k); } }); z.recDay = null;
+    z.cursor = -1; z.info = "Alle " + target + " Trainingstage sind verplant" + (rests.length ? ", die übrigen Tage sind Pause." : "."); return;
+  }
+  if (z.slots.slice(i + 1).some(x => x.key)) { z.cursor = nextOpen(i); z.info = ""; return; }
+  const left = target - done, g = (C - i) / (left + (z.slots.slice(0, i).some(x => !x.key) ? 0 : 0)) || 1;
+  const gap = Math.max(1, Math.round(C / target)), d0 = i + gap, cands = [];
+  for (let k = 0; k < C; k++) for (const d of [d0 + k, d0 - k]) if (d > i && d < C && !cands.includes(d)) cands.push(d);
+  for (const d of cands) {
+    const test = z.slots.map((x, k) => k > i && k < d ? { key: "rest", muscles: [] } : x);
+    const r = fillPlan(test, z, R);
+    if (r && r[d].key !== "rest") {
+      const rests = []; for (let k = i + 1; k < d; k++) { assign(k, "rest"); z.slots[k].auto = true; rests.push(k); }
+      z.recDay = d;
+      z.cursor = d;
+      z.info = (rests.length ? (rests.length === 1 ? lab(rests[0]) : lab(rests[0]) + " bis " + lab(rests[rests.length - 1])) + " Pause. " : "Direkt am nächsten Tag geht es weiter. ") + "Nächstes Training: " + lab(d) + ".";
+      return;
+    }
+  }
+  z.cursor = nextOpen(i); z.info = "";
+}
+function evalPanel() {
+  const z = ui.wz, R = S.rules, cyc = z.mode === "cycle";
+  const ev = analyze(z.mode, z.freq, z.slots, R);
+  const box = el("div", { class: "eval " + (ev.issues.length ? "bad" : "good") });
+  const perChips = el("div", { class: "chips" }, MUSCLES.filter(m => ev.hits[m] > 0 || R.required.includes(m)).map(m =>
+    el("span", { class: "chip " + (R.required.includes(m) ? (ev.hits[m] >= ev.need ? "ok" : "warn") : ""), text: m + " " + fx(ev.per[m]) })));
+  if (cyc) box.append(el("div", { class: "small-t muted num", text: z.slots.length + " Tage · " + ev.trainCount + " Training · ⌀ " + fn(ev.weekly) + " Einheiten pro Woche" }));
+  if (!ev.issues.length) box.append(el("div", { class: "title", text: "✓ Passt zu den Trainingsregeln" + (ev.bro ? " (Body-Part-Split)" : "") }));
+  else {
+    box.append(el("div", { class: "title", text: "Dein Plan passt nicht ganz zu den Trainingsregeln" }), el("ul", {}, ev.issues.map(t => el("li", { text: t }))));
+    const sug = fillPlan(z.slots.map(emptySlot), z, R);
+    if (sug) box.append(el("div", { class: "sugg" },
+      el("span", { class: "eyebrow", text: "Vorschlag" }),
+      el("div", { class: "strip", style: cyc && z.slots.length > 7 ? "grid-template-columns:repeat(5,minmax(0,1fr))" : null },
+        sug.map((o, i) => el("div", { class: o.key === "rest" ? "" : "tr" }, el("b", { text: slotShort(z.mode, i) }), o.key === "rest" ? "–" : TYPES[o.key].label))),
+      el("div", {}, el("button", { class: "primary small", onclick: () => { applyFull(sug); renderWizard(); } }, "Vorschlag übernehmen"))));
+    if (!ev.blocking) box.append(el("label", { class: "check", for: "wz-keep" }, el("input", { id: "wz-keep", type: "checkbox", checked: z.kept ? true : null, onchange: e => z.kept = e.target.checked }), "Ich möchte meinen Plan trotzdem so behalten. Mein Trainer sieht diesen Hinweis."));
+  }
+  box.append(el("details", { class: "more small-t" }, el("summary", { text: "Details" + (ev.notes && ev.notes.length ? " und " + ev.notes.length + " Hinweis" + (ev.notes.length > 1 ? "e" : "") : "") }),
+    el("div", { class: "stack", style: "gap:8px" }, perChips,
+      ev.notes && ev.notes.length ? el("ul", {}, ev.notes.map(t => el("li", { class: "muted", text: t + " (erlaubt)" }))) : null,
+      R.sourceNote ? el("p", { class: "muted", text: R.sourceNote }) : null)));
+  return box;
+}
+async function saveWizard() {
+  const z = ui.wz, R = S.rules, cyc = z.mode === "cycle";
+  const fail = m => { z.err = m; renderWizard(); };
+  if (!cyc && !z.freq) return fail("Gib an, wie oft du pro Woche trainieren willst.");
+  if (cyc && !z.slots.length) return fail("Wähle, wie viele Tage dein Rhythmus hat.");
+  if (cyc && !z.freq) return fail("Wähle, wie viele Trainingstage dein Zyklus hat.");
+  if (z.slots.some(s => !s.key)) return fail("Lege für jeden Tag fest, was du trainierst (oder Ruhetag).");
+  const ev = analyze(z.mode, z.freq, z.slots, R);
+  if (ev.blocking) return fail(ev.issues[0]);
+  if (ev.issues.length && !z.kept) return fail("Übernimm den Vorschlag oder bestätige, dass du deinen Plan behalten willst.");
+  const used = new Set(z.slots.map((s, i) => isTrain(s) ? unitId(s, i) : null).filter(Boolean));
+  for (const u of used) z.ex[u] = (z.ex[u] || []).filter(x => x.name.trim()).map(x => { normEx(x); return { name: x.name.trim(), sets: x.sets, reps: x.reps, types: x.types.slice(), warm: x.warm, work: x.work, setReps: x.setReps.slice(), setRir: x.setRir.slice() }; });
+  const badReps = [...used].some(u => z.ex[u].some(x => !REP_CHOICES.includes(+x.reps)));
+  if (badReps) return fail("Wähle bei jeder Übung die Wiederholungszahl der Arbeitssätze (3, 5, 8, 10 oder 12).");
+  const noWork = [...used].some(u => z.ex[u].some(x => !x.types.includes("A")));
+  if (noWork) return fail("Jede Übung braucht mindestens einen Arbeitssatz.");
+  const emptyU = [...used].filter(u => !z.ex[u].length);
+  if (emptyU.length) { emptyU.forEach(u => z.ex[u].push(newEx())); return fail("Trage für jede Einheit mindestens eine Übung ein."); }
+  const labels = [...new Set(z.slots.filter(isTrain).map(selLabel))];
+  const splitLabel = labels.length > 4 ? labels.slice(0, 4).join(" / ") + " …" : labels.join(" / ");
+  const id = z.id || rid("p");
+  const body = { name: z.name.trim() || splitLabel + (cyc ? " (Rhythmus)" : " " + z.freq + "×"), mode: z.mode, layout: "v2",
+    freq: cyc ? Math.round(ev.weekly * 100) / 100 : z.freq, cycleLen: z.slots.length, anchor: cyc ? dayStart(z.anchor || Date.now()) : weekStart(z.anchor || Date.now()), splitKey: "days", splitLabel,
+    days: z.slots.map((s, i) => s.key === "rest" ? { name: "Ruhetag", key: "rest", rest: true, muscles: [], exercises: [] } : { name: selLabel(s), key: s.key, muscles: s.muscles, ...(s.variant ? { variant: s.variant } : {}), ...(s.focus ? { focus: s.focus } : {}), exercises: clone(z.ex[unitId(s, i)]) }),
+    issues: ev.issues, kept: ev.issues.length > 0, created: z.created || Date.now(), updated: Date.now() };
+  const ok = await write(id, () => S.db.doc(me() + "/plans/" + id).set(body));
+  if (!ok) return;
+  const curActive = S.profile && S.profile.active && S.profile.active.planId;
+  if (!curActive || curActive === id || !z.id) await writeProfile({ active: activeSummary({ ...body, id }) });
+  toast("Plan gespeichert");
+  ui.tab = "train"; closeWizard();
+}
+
+/* ---------- Kraftblock: block periodisation from the deadlift module ---------- */
+const isProgram = p => p && p.mode === "program";
+const P_GOALS = {
+  max: { label: "Maximalkraft", sub: "Peak auf ein neues 1RM: Conjugate-Block mit linearem, neuronalem Deadlift (9 Wochen)" },
+  explosive: { label: "Explosivkraft für Sportler", sub: "Statt 1RM: Speed-Wellen mit Band/Ketten und Sprüngen, Stange ≥ 0,8 m/s (12 Wochen + Test)" }
+};
+const P_SCOPES = {
+  dl: { label: "Nur Deadlift", sub: "Alle Hauptübungen sind Deadlift-Varianten, Kniebeugen nur unterstützend" },
+  lower: { label: "Unterkörper", sub: "Deadlift und Kniebeuge werden beide periodisiert" },
+  full: { label: "Ganzer Körper", sub: "Deadlift, Kniebeuge, Bankdrücken und Schulterdrücken/Klimmzug" }
+};
+const P_HYP = {
+  anaconda: { label: "Anaconda-Protokoll", sub: "2 Übungen à 10×10 pro Tag, 75 s Pause, max. 55 min, Tabata zum Schluss" },
+  gvt: { label: "German Volume Training", sub: "10×10 mit ≈ 60 % 1RM als Supersatz zweier Gegenspieler, Gewicht konstant" },
+  prefatigue: { label: "Pre-Fatigue", sub: "Beinbeuger vorermüden: Supersätze → Tri-Sets → Giant Sets" },
+  slow: { label: "Slow Tempo Accumulation", sub: "Tempo 5050 für Technik und Ansteuerung, Ziel 70 % 1RM × 5" }
+};
+const P_SUPRA = {
+  none: { label: "Ohne Supra-Max", sub: "Direkt vom norwegischen Block in den Abschluss" },
+  superacc: { label: "Super Accumulation", sub: "Poliquin, 1 Woche: Tag 1/3/5 morgens und abends, jeder Satz bis zum Versagen" },
+  shock: { label: "Shock Day", sub: "1 Tag mit 10 Mini-Einheiten Deadlift, danach Erholung" },
+  broz: { label: "Modified Broz", sub: "1 Woche Kniebeuge und Good Morning zur Unterstützung des Deadlifts" }
+};
+const NORW = { 10: [[3, 10], [4, 8], [5, 7], [2, 6], [3, 8], [4, 7], [5, 6], [2, 5]], 8: [[3, 8], [4, 7], [5, 6], [2, 5], [3, 7], [4, 6], [5, 5], [2, 4]], 6: [[3, 6], [4, 5], [5, 4], [2, 3], [3, 5], [4, 4], [5, 3], [2, 2]] };
+const NORW_PCT = ["60–65", "65–70", "70–75", "80–85", "62–67", "67–72", "72–77", "80–85"];
+const NORW_ASSIST = [[3, 20], [2, 15], [1, 12], [3, 12], [3, 15], [2, 12], [1, 10], [3, 10]];
+const BLOCK_NAMES = { test: "Eingangstests", hyp: "Hypertrophie", norw: "Norwegischer Block", supra: "Supra-Max", rec: "Erholung", final: "Abschluss", ftest: "Abschlusstest" };
+const D4 = [0, 1, 3, 4];
+
+function PX(name, sets, reps, o) { return Object.assign({ name, sets, reps: String(reps) }, o || {}); }
+const r25 = v => Math.round(v / 2.5) * 2.5;
+function loadTxt(pct, lift, rm) {
+  if (!pct) return "";
+  const m = rm && lift ? parseFloat(rm[lift]) || 0 : 0;
+  const kg = m ? " ≈ " + String(pct).split("–").map(p => r25(m * parseFloat(p) / 100).toLocaleString("de-DE")).join("–") + " kg" : "";
+  return pct + " % 1RM" + kg;
+}
+const exInfo = (x, rm) => [x.tempo ? "Tempo " + x.tempo : "", x.rest ? x.rest + " Pause" : "", loadTxt(x.pct, x.lift, rm), x.note || ""].filter(Boolean).join(" · ");
+const MC = () => PX("Motor Control: Dead Bug, Bird Dog, Krabbeln", 1, "5 min", { note: "zum Aufwärmen, niedrige Intensität" });
+const DECO = () => PX("Dekompression: an der Stange aushängen", 2, "30 s", { note: "nach jedem Unterkörpertraining" });
+const sess = (wd, name, ex) => ({ wd, name, ex });
+const JUMP = () => PX("Sprungkrafttest: Countermovement Jump", 3, "1", { unit: "cm", note: "Sprunghöhe in cm, der beste von 3 Versuchen zählt. Messen mit Sprungmatte/App oder Jump-and-Reach an der Wand (Reichhöhe im Stand abziehen)" });
+const BOXJ = (nm, what) => PX(nm, 3, "1", { unit: "cm", note: what + ": höchste geschaffte Boxhöhe in cm" });
+const CONJ_LIFTS = { sq: "Kniebeuge", fsq: "Frontkniebeuge", bp: "Bankdrücken", ohp: "Schulterdrücken", chin: "Klimmzug (Zusatzgewicht)", row: "Pendlay Row" };
+const CONJ_DEF = { dl: [], lower: ["sq", "fsq"], full: ["fsq", "bp", "ohp", "chin", "row"] };
+
+function testWeek(c) {
+  const dl = parseFloat(c.rm.dl) || 0, k = p => dl ? " (Richtwert ≈ " + r25(dl * p / 100).toLocaleString("de-DE") + " kg)" : "";
+  return { block: "test", label: "Eingangstests", note: "Die Predictor Lifts zeigen die Schwachstelle: Liegt ein Wert deutlich unter dem Richtwert, braucht dieser Bereich mehr Aufmerksamkeit.", sessions: [
+    sess(0, "Clearance-Test & Deadlift", [MC(), PX("Clearance-Test: Flat Back Extension isometrisch halten", 1, "max. s", { note: "Ziel 176 s (Sorensen/Biering). Wer das nicht schafft, startet mit der Reha-Progression statt schwerem Deadlift" }),
+      c.goal === "max" ? PX("Deadlift vom Boden: 1RM", 1, "1", { lift: "dl", note: "oder aktuelles 1RM übernehmen" }) : PX("Banded Deadlift: Geschwindigkeit", 3, "1", { pct: "50", lift: "dl", note: "Speed-Strength, Ziel ≥ 0,8 m/s" }),
+      BOXJ("Seated Box Jump", "Startkraft"), BOXJ("Standing Box Jump", "Beschleunigungskraft"), ...(c.goal === "explosive" ? [JUMP()] : [])]),
+    sess(2, "Predictor Lifts I", [MC(), PX("Deadlift 4\" Defizit: schwerster Satz", 1, "1", { note: "Richtwert 85 % des Deadlift-1RM" + k(85) }), PX("Kniebeuge: schwerster Satz", 1, "1", { note: "Richtwert 80 %" + k(80) }), PX("Frontkniebeuge: schwerster Satz", 1, "1", { note: "Richtwert 68 %" + k(68) })]),
+    sess(4, "Predictor Lifts II", [MC(), PX("Rumänisches Kreuzheben", 1, "6", { note: "Richtwert 80 % × 6" + k(80) }), PX("Stehender Good Morning", 1, "6", { note: "Richtwert 66 % × 6" + k(66) }), PX("Stehende Windmühle", 1, "8", { note: "Richtwert 15 % × 8" + k(15) })])] };
+}
+
+function hypWeek(c, i, n) {
+  const s = (d, name, ex) => sess(D4[d], name, [MC(), ...ex]);
+  const full = c.scope === "full", dl = c.scope === "dl";
+  const up = slot => full ? (slot ? [["Schulterdrücken stehend"], ["Klimmzüge"]] : [["Flachbankdrücken", "bp"], ["Langhantelrudern"]]) : (slot ? [["Trizepsdrücken über Kopf"], ["Supinierte Curls"]] : [["80°-Schrägbankdrücken"], ["Latziehen breit"]]);
+  if (c.hyp === "anaconda") {
+    const tab = PX("Tabata " + (i % 2 ? "Rudergerät" : "Airbike"), 8, "20 s", { rest: "10 s", note: "maximale Anstrengung, 4 min, ganz am Ende; Gerät wochenweise wechseln" });
+    const an = (nm, reps, o) => PX(nm, 10, reps, Object.assign({ rest: "75 s", note: "Sätze 1–6 gleiches Gewicht (≈ 20RM bzw. 60 % 1RM), Sätze 7–10 steigern" }, o || {}));
+    const ups = slot => up(slot).map(([nm, lift]) => an(nm, "10", lift ? { lift, pct: "60" } : {}));
+    return { block: "hyp", label: P_HYP.anaconda.label, note: "Immer nur 2 Übungen, je 10×10 (einseitig 10×5 je Seite). Training max. 55 min.", sessions: [
+      s(0, "Hüftstreckung 1 + Beine", [an("Flat Back Extension", "10"), an(dl ? "Split Squat" : "Bulgarian Split Squat", "5 je Seite"), tab, DECO()]),
+      s(1, "Oberkörper 1", [...ups(0), tab]),
+      s(2, "Hüftstreckung 2 + Rumpf", [an("Reverse Hyperextension", "10"), an("Kniende Windmühle", "5 je Seite"), tab, DECO()]),
+      s(3, "Oberkörper 2", [...ups(1), tab])] };
+  }
+  if (c.hyp === "gvt") {
+    const g = (nm, o) => PX(nm, 10, "10", Object.assign({ tempo: "4010", rest: "90 s", note: "A1/A2 im Wechsel; Gewicht nach RIR steuern, die App rechnet jeden nächsten Satz vor" }, o || {}));
+    const b = (nm, reps) => PX(nm, 3, reps || "10–12", { rest: "60 s" });
+    return { block: "hyp", label: P_HYP.gvt.label, note: "Standard-GVT (Poliquin) als Hypertrophie-Mikrozyklus; im Modul als Alternative zu Anaconda genannt.", sessions: [
+      s(0, "Beine", [dl ? g("A1 Rumänisches Kreuzheben", { pct: "45–50", lift: "dl" }) : g("A1 Kniebeuge", { pct: "60", lift: "sq" }), g("A2 Beinbeuger liegend"), b("B Wadenheben", "12–15"), DECO()]),
+      s(1, "Brust & Rücken", [full ? g("A1 Bankdrücken", { pct: "60", lift: "bp" }) : g("A1 Kurzhantel-Schrägbankdrücken"), g("A2 Klimmzüge oder Latziehen"), b("B Seitheben")]),
+      s(2, "Hüftstreckung", [dl ? g("A1 Stehender Good Morning (leicht)") : g("A1 Rumänisches Kreuzheben", { pct: "45–50", lift: "dl" }), g("A2 Ausfallschritte (5 je Seite)"), b("B Reverse Hyperextension"), DECO()]),
+      s(3, "Schultern & Arme", [g("A1 Dips"), g("A2 SZ-Curls"), b("B Face Pulls", "12–15")])] };
+  }
+  if (c.hyp === "prefatigue") {
+    const kind = (n === 2 ? ["superset", "triset"] : ["superset", "triset", "giant"])[i];
+    const names = { superset: "Supersatz", triset: "Tri-Set", giant: "Giant Set" };
+    const spread = "Downward Spread: jeder Satz leichter (ca. 30 % zwischen 1. und 5. Satz); zu schwer → letzten Satz weglassen";
+    const low = seated => {
+      const curl = seated ? "Sitzender Beincurl" : "Liegender Beincurl", gm = seated ? "Sitzender Good Morning" : "Stehender Good Morning";
+      if (kind === "superset") return [PX("A1 " + curl, 5, "4–6", { tempo: "5010" }), PX("A2 Flat Back Extension", 5, "8–10", { tempo: "2012", rest: "180 s", note: spread })];
+      if (kind === "triset") return [PX("A1 " + curl, 5, "4–6", { tempo: "5010", rest: "10 s" }), PX("A2 " + gm, 5, "6–8", { tempo: "3210", rest: "10 s" }), PX("A3 Flat Back Extension", 5, "6–8", { tempo: "2014", rest: "180 s", note: spread })];
+      return [PX("A1 " + curl, 5, "4–6", { tempo: "5010", rest: "10 s" }), PX("A2 " + gm, 5, "6–8", { tempo: "3210", rest: "10 s" }), PX("A3 Incline Rückenstrecker", 5, "8–10", { tempo: "2012", rest: "10 s" }), PX("A4 Reverse Hyperextension", 5, "8–10", { tempo: "2011", rest: "180 s", note: spread })];
+    };
+    const extra = dl ? [PX("B Ergänzung: Schwachstelle (z. B. Waden/Soleus)", 2, "10–12")] : [PX("B Frontkniebeuge (ergänzend)", 2, "6–8", { pct: "60–65", lift: "sq" })];
+    const upS = slot => {
+      const pushE = [["Schrägbankdrücken (Incline)", "5010"], ["Bankdrücken", "3210", "bp"], ["Dips", "2012"], ["Liegestütze", "2011"]];
+      const pullE = [["Klimmzüge", "5010"], ["Pendlay Row", "3210"], ["Latzug", "2012"], ["Reverse Flys", "2011"]];
+      const E = slot ? pullE : pushE, n = kind === "superset" ? 2 : kind === "triset" ? 3 : 4;
+      return E.slice(0, n).map(([nm, tp, lift], k) => PX("A" + (k + 1) + " " + nm, 5, k === 0 ? "4–6" : k === 1 ? "6–8" : "8–10", { tempo: tp, rest: k === n - 1 ? "180 s" : "10 s", ...(lift ? { lift, pct: "60–70" } : {}), ...(k === n - 1 ? { note: spread } : {}) }))
+        .concat([PX("B Schwachstelle: " + (slot ? "Bizeps" : "Schultern"), 2, "10–12")]);
+    };
+    return { block: "hyp", label: P_HYP.prefatigue.label + ": " + names[kind] + "s", note: "Gilt für Hüftstreckung, Push und Pull: zuerst den Zielmuskel isoliert vorermüden. Nur weiter zu Tri-Sets und Giant Sets, solange der Fortschritt mit der einfacheren Form stockt. Danach Kapazität für 1–2 ergänzende Übungen (2–3 Sätze).", sessions: [
+      s(0, names[kind] + " Hüftstreckung (liegend)", [...low(false), ...extra, DECO()]), s(1, names[kind] + " Push", upS(0)),
+      s(2, names[kind] + " Hüftstreckung (sitzend)", [...low(true), ...extra, DECO()]), s(3, names[kind] + " Pull", upS(1))] };
+  }
+  const t = (nm, tempo, rest, o) => PX(nm, 3, "3–5", Object.assign({ tempo, rest }, o || {}));
+  const note = "Ziel: 70 % 1RM × 5 im Tempo 5050 (anfangs oft nur ≈ 50 %). Zittern in der Konzentrik ist ein gutes Zeichen";
+  const upT = slot => slot
+    ? [t("A1 Schrägbankdrücken", "5050", "90 s"), t("A2 Pendlay Row", "5050", "90 s"), t("B1 Kurzhantel-Schulterdrücken", "5050", "75 s"), t("B2 Latziehen", "5050", "75 s"), t("C1 Trizepsdrücken über Kopf", "5055", "60 s"), t("C2 Supinierte Curls", "5550", "60 s")]
+    : [t("A1 " + (full ? "Bankdrücken" : "Kurzhantel-Bankdrücken"), "5050", "90 s", full ? { pct: "50–70", lift: "bp", note } : { note }), t("A2 Langhantelrudern", "5050", "90 s"), t("B1 Schulterdrücken stehend", "5050", "75 s"), t("B2 Klimmzüge", "5050", "75 s"), t("C1 Dips", "5055", "60 s"), t("C2 Face Pulls", "5550", "60 s")];
+  return { block: "hyp", label: P_HYP.slow.label, note: "Langsames Tempo entlastet die Wirbelsäule bei weniger Gewicht und schult die Technik.", sessions: [
+    s(0, "Deadlift langsam", [t("A1 Deadlift vom Boden", "5050", "90 s", { pct: "50–70", lift: "dl", note }), t("A2 Low Cable Pull-in", "5050", "90 s"), t("B1 Incline Back Extension", "5050", "75 s"), t("B2 Inge Sit-up", "5050", "75 s"), t("C1 Reverse Hyperextension", "5055", "60 s"), t("C2 Kniende Windmühle", "5550", "60 s"), DECO()]),
+    s(1, "Oberkörper langsam", upT(0)),
+    s(2, dl ? "Deadlift-Variante langsam" : "Kniebeuge langsam", [dl ? t("A1 Deadlift 2\" Defizit", "5050", "90 s") : t("A1 Kniebeuge", "5050", "90 s", { pct: "50–70", lift: "sq" }), t("A2 Liegender Beincurl", "5050", "90 s"), t("B1 Reverse Hyperextension", "5055", "60 s"), PX("B2 Hanging Leg Raise", 3, "6–8", { tempo: "3030", rest: "60 s" }), DECO()]),
+    s(3, "Oberkörper 2 langsam", upT(1))] };
+}
+
+function norwWeek(c, i) {
+  const [sets, reps] = NORW[c.norw][i], ph = i < 4 ? 0 : 1, pct = NORW_PCT[i], [aS, aR] = NORW_ASSIST[i];
+  const M = (nm, o) => PX(nm, sets, reps, Object.assign({ pct, rest: "2–3 min" }, o || {}));
+  const A = nm => /Plyometrie|Box Jump/.test(nm) ? PX(nm, 3, "3", { rest: "60 s" }) : /Griffkraft/.test(nm) ? PX(nm, aS, "20 s", { rest: "60 s" }) : PX(nm, aS, aR, { rest: "60 s" });
+  const dlF = M("Deadlift vom Boden", { tempo: ph ? "4100" : "5110", lift: "dl" });
+  const hinge = M(ph ? "Deadlift 2\" erhöht" : "Stehender Good Morning", { tempo: ph ? "2110" : "3210" });
+  const upE = nm => M(nm, nm === "Bankdrücken" ? { lift: "bp" } : {});
+  let mains;
+  if (c.scope === "dl") mains = [[dlF, M("Frontkniebeuge")], [M(ph ? "Deadlift 4\" Defizit" : "Deadlift 2\" Defizit"), upE("Bankdrücken")], [M("Deadlift 3\" erhöht", { tempo: "2110" }), M(ph ? "Kniebeuge mit Pause" : "Cyclist Back Squat")], [hinge, upE("Langhantelrudern")]];
+  else if (c.scope === "lower") mains = [[dlF, M(ph ? "Frontkniebeuge mit Pause" : "Frontkniebeuge")], [M(ph ? "Kniebeuge (Gewichtheber-Stil)" : "Kniebeuge (Powerlifting)", { lift: "sq" }), upE("Bankdrücken")], [M("Deadlift 3\" erhöht", { tempo: "2110" }), M("Cyclist Back Squat")], [hinge, upE("Langhantelrudern")]];
+  else mains = [[dlF, M(ph ? "Bankdrücken mit Pause" : "Bankdrücken", { lift: "bp" })], [M(ph ? "Kniebeuge (Gewichtheber-Stil)" : "Kniebeuge (Powerlifting)", { lift: "sq" }), M(ph ? "Push Press" : "Schulterdrücken stehend")], [hinge, M("70°-Kurzhantel-Schrägbankdrücken")], [M("Frontkniebeuge"), M("Klimmzüge mit Zusatzgewicht")]];
+  const support = [["Iso Clam", "Glute Ham Raise"], ["Plyometrie: Box Jump", "Kurzhantelrudern"], ["Klimmzüge", "Beinbeuger"], ["Pallof Press", "Griffkraft: Stange halten"]];
+  const assist = [["Incline Back Extension", "Hip Raise"], ["Partial Get-up", "Serrano Press"], ["Reverse Hyperextension", "Kniende Windmühle"], ["Bizeps-Curls", "Trizepsdrücken"]];
+  const names = ["Deadlift & " + (c.scope === "full" ? "Bankdrücken" : "Frontkniebeuge"), c.scope === "dl" ? "Deadlift-Defizit & Oberkörper" : "Kniebeuge & Oberkörper", c.scope === "full" ? "Hüftstreckung & Schrägbank" : "Deadlift erhöht & Kniebeuge", c.scope === "full" ? "Frontkniebeuge & Klimmzug" : "Hüftstreckung & Oberkörper"];
+  const wkNote = i === 0 || i === 4 ? "Submaximales Gewicht, alle Sätze gleich schwer, damit Fortschritt möglich bleibt." : i === 3 || i === 7 ? "Nur 2 Sätze, dafür auf das Maximum der Woche steigern (nicht ausmaxen)." : "Gewicht gegenüber letzter Woche leicht steigern.";
+  return { block: "norw", label: "Norwegischer Block · Phase " + (ph + 1) + ", Woche " + (i % 4 + 1), note: wkNote + " Hauptübungen " + sets + "×" + reps + " bei " + pct + " % 1RM; Assistenz " + aS + "×" + aR + ". 3 Wochen Geduld, eine Woche Spaß.", sessions:
+    mains.map((m, d) => sess(D4[d], names[d], [MC(), m[0], A("Support: " + support[d][0]), m[1], A("Support: " + support[d][1]), A("Assistenz: " + assist[d][0]), A("Assistenz: " + assist[d][1]), ...(d % 2 === 0 || c.scope !== "full" && d === 1 ? [DECO()] : [])])) };
+}
+
+function supraWeeks(c) {
+  if (c.supra === "none" || !c.supra) return [];
+  const fail = "Jeder Satz bis zum konzentrischen Versagen; geht noch eine Wdh., wird sie gemacht (Gewicht bei Bedarf reduzieren)";
+  let w;
+  if (c.supra === "superacc") {
+    const am = () => [PX("A1 Kniebeuge", 5, "4–6", { tempo: "40X0", rest: "100 s", lift: "sq", note: fail }), PX("A2 Liegender Beincurl, Füße nach außen gestreckt", 5, "4–6", { tempo: "40X0", rest: "100 s" }), PX("B1 Klimmzüge", 5, "4–6", { tempo: "4010", rest: "100 s" }), PX("B2 Dips", 5, "4–6", { tempo: "4010", rest: "100 s" })];
+    const pm = () => [PX("A Deadlift, Snatch-Griff, 4\" Defizit", 10, "4–6", { tempo: "5110", rest: "180 s", note: fail }), PX("B1 80°-Kurzhanteldrücken", 5, "4–6", { tempo: "4010", rest: "100 s" }), PX("B2 Kniendes Kurzhantelrudern", 5, "4–6", { tempo: "2011", rest: "100 s" })];
+    const ev = () => [PX("A1 Frontkniebeuge", 5, "4–6", { tempo: "40X0", rest: "100 s", note: fail }), PX("A2 Kniender Beincurl, Füße angezogen", 5, "4–6", { tempo: "40X0", rest: "100 s" }), PX("B1 Chin-ups", 5, "6–8", { tempo: "3011", rest: "100 s" }), PX("B2 40°-Kurzhanteldrücken", 5, "6–8", { tempo: "3011", rest: "100 s" })];
+    w = { block: "supra", label: "Super Accumulation", note: "Absolutes Bootcamp: Du wirst von Tag zu Tag schwächer. Es geht darum, sich immer wieder ans Limit zu bringen. Höchstens 2 Wochen, Amateure 1–2× pro Jahr.", sessions: [
+      sess(0, "Tag 1 morgens", am()), sess(0, "Tag 1 abends", pm()), sess(1, "Tag 2", ev()), sess(2, "Tag 3 morgens", am()), sess(2, "Tag 3 abends", pm()), sess(3, "Tag 4", ev()), sess(4, "Tag 5 morgens", am()), sess(4, "Tag 5 abends", pm()), sess(5, "Tag 6", ev())] };
+  } else if (c.supra === "shock") {
+    const sh = [["09:00 Deadlift vom Boden, Clean-Griff", 5, "3", "X2X1", "180 s"], ["09:30 Deadlift vom Boden, Snatch-Griff", 5, "2", "10-1X1", "180 s"], ["10:00 Deadlift 4\" Defizit, Clean-Griff", 5, "4", "41X0", "180 s"], ["12:00 Deadlift mit Band, Speed-Fokus", 5, "4–6", "X2X1", "120 s"], ["12:30 Deadlift 4\" Defizit, 1¼-Wdh.", 5, "4–5", "3110", "180 s"], ["13:00 Deadlift 4\" Defizit, schwebend", 5, "4–6", "3210", "180 s"], ["13:30 Deadlift 2\" Defizit", 5, "4–6", "5050", "180 s"], ["14:00 Deadlift vom Boden, Snatch-Griff", 5, "3", "41X0", "180 s"], ["14:30 Deadlift vom Boden, Clean-Griff", 5, "3", "X2X1", "180 s"], ["15:00 Rumänisches Kreuzheben", 5, "8–12", "2010", "120 s"]];
+    const shU = [["09:00 Bankdrücken, Wettkampfgriff", 5, "3", "X2X1", "180 s"], ["09:30 Bankdrücken, enger Griff", 5, "3", "21X1", "180 s"], ["10:00 Bankdrücken mit 2 s Pause", 5, "3", "32X1", "180 s"], ["12:00 Bankdrücken mit Band, Speed-Fokus", 5, "3", "X0X1", "120 s"], ["12:30 Klimmzüge mit Zusatzgewicht", 5, "4–6", "3010", "180 s"], ["13:00 Schulterdrücken stehend", 5, "4–6", "3110", "180 s"], ["13:30 Pendlay Row", 5, "4–6", "2010", "180 s"], ["14:00 Floor Press", 5, "3", "31X1", "180 s"], ["14:30 Bankdrücken, Wettkampfgriff", 5, "3", "X2X1", "180 s"], ["15:00 Kurzhantel-Schrägbankdrücken", 5, "8–12", "2010", "120 s"]];
+    w = { block: "supra", label: "Shock Day", note: "Je 10 Mini-Einheiten an einem Tag (Essenspause nach 10:00): Montag Unterkörper/Deadlift, Donnerstag Oberkörper. Am Tag danach maximale Erholung; nach einer Schockmethode bis zu 5 Tage frei.", sessions: [sess(0, "Deadlift Shock Day", sh.map(([n, s2, r, tp, rs]) => PX(n, s2, r, { tempo: tp, rest: rs }))), sess(3, "Oberkörper Shock Day", shU.map(([n, s2, r, tp, rs]) => PX(n, s2, r, { tempo: tp, rest: rs })))] };
+  } else {
+    const a = () => [PX("A Kniebeuge", 3, "1", { tempo: "20X1", rest: "180 s", lift: "sq" }), PX("B Kniebeuge", 3, "3", { tempo: "20X1", rest: "180 s", lift: "sq" }), PX("C Kniebeuge", 3, "5", { tempo: "20X1", rest: "180 s", lift: "sq" }), PX("D Flat Back Extension isometrisch", 3, "60 s", { rest: "120 s" }), PX("E1 Bankdrücken", 3, "1", { tempo: "20X1", rest: "180 s", lift: "bp" }), PX("E2 Bankdrücken", 3, "3", { tempo: "20X1", rest: "180 s", lift: "bp" }), PX("E3 Bankdrücken", 3, "5", { tempo: "20X1", rest: "180 s", lift: "bp" }), DECO()];
+    const b = () => [PX("A1 Stehender Good Morning", 4, "6–8", { tempo: "4010", rest: "90 s" }), PX("A2 Hanging Leg Raise", 4, "6–8", { tempo: "2011", rest: "90 s" }), PX("B1 Reverse Hyperextension (oder Belt Squat Marching 4×60 s)", 4, "10–12", { tempo: "1011", rest: "75 s" }), PX("B2 Trap 3, beidseitig, Bauchlage", 4, "10–12", { tempo: "2012", rest: "75 s" }), PX("C1 Klimmzüge", 4, "6–8", { tempo: "4010", rest: "90 s" }), PX("C2 Schulterdrücken stehend", 4, "6–8", { tempo: "4010", rest: "90 s" })];
+    w = { block: "supra", label: "Modified Broz", note: "Kniebeuge und Good Morning unterstützen den Deadlift (für den Deadlift selbst wäre zu wenig Erholung). Dasselbe Muster für den Oberkörper: Bankdrücken als Wellen an Tag 1/3/5, Klimmzug und Schulterdrücken an Tag 2/4.", sessions: [sess(0, "Tag 1 Kniebeuge & Bankdrücken", a()), sess(1, "Tag 2 Good Morning & Zug", b()), sess(2, "Tag 3 Kniebeuge & Bankdrücken", a()), sess(3, "Tag 4 Good Morning & Zug", b()), sess(4, "Tag 5 Kniebeuge & Bankdrücken", a())] };
+  }
+  return [w, { block: "rec", label: "Erholung nach Supra-Max", note: "Nach einer Schockmethode bis zu 5 Tage frei. Danach eine lockere Technik-Einheit; oft kann man sich anschließend wieder steigern.", sessions: [
+    sess(4, "Lockere Technik-Einheit", [MC(), PX("Deadlift Technik", 5, "3", { pct: "50", lift: "dl", note: "Vorspannung, Hüfte und oberer Rücken im Einklang, gerade Stangenbahn" }), PX("Flat Back Extension isometrisch", 3, "45 s"), DECO()])] }];
+}
+
+function conjWeek(c, i) {
+  const L = new Set(c.conj || CONJ_DEF[c.scope]), has = k => L.has(k), odd = i % 2 === 0, rot = (a, b) => odd ? a : b;
+  const P = ["bp", "ohp"].filter(has), Q = ["chin", "row"].filter(has), LO = ["sq", "fsq"].filter(has);
+  const NM = { bp: "Bankdrücken", ohp: "Schulterdrücken stehend", chin: "Klimmzug mit Zusatzgewicht", row: "Pendlay Row", sq: "Kniebeuge", fsq: "Frontkniebeuge" };
+  const top = i < 4 ? { reps: "3", pct: "85–90" } : { reps: "1–2", pct: "90–95" };
+  const meX = (pre, list) => { if (!list.length) return null; const k = list[i % list.length], other = list.length > 1 ? list[(i + 1) % list.length] : null;
+    return PX(pre + " " + NM[k] + ": schwerer Top-Satz", 1, top.reps, { pct: top.pct, lift: k, rest: "3–5 min", note: "Maximal Effort" + (k === "chin" ? " (Prozent vom Zusatzgewicht-1RM)" : "") + (other ? "; nächste Woche " + NM[other] : "") }); };
+  const repX = (pre, list) => { const k = list.length > 1 ? list[(i + 1) % list.length] : null; return k ? PX(pre + " " + NM[k] + " (Wiederholungsmethode)", 3, "6–8", { pct: "70", lift: k, rest: "2 min" }) : null; };
+  if (i === 8) {
+    const up = [...P, ...Q], lo = LO;
+    return { block: "ftest", label: "Peak: neue 1RM", note: "Je schwerer und stärker, desto länger die Pause zwischen letztem schweren Versuch und Test. Je Lift 3 Versuche: ≈ 90 %, ≈ 100 %, neuer Rekord.", sessions: [
+      sess(0, up.length ? "1RM-Test Oberkörper" : "Oberkörper leicht", [MC(), ...(up.length ? up.map(k => PX(NM[k] + ": neues 1RM", 1, "1", { lift: k, note: k === "chin" ? "Zusatzgewicht" : "" })) : [PX("Schulterdrücken locker", 3, "5"), PX("Klimmzüge", 2, "5")])]),
+      sess(3, "1RM-Test Unterkörper", [MC(), ...lo.map(k => PX(NM[k] + ": neues 1RM", 1, "1", { lift: k })), PX("Deadlift vom Boden: neues 1RM", 1, "1", { lift: "dl" })])] };
+  }
+  const lin = [["3", "6", "80"], null, ["3", "5", "82–85"], null, ["3", "3", "87–90"], null, ["3", "2", "90–93"], null][i];
+  const me = lin ? PX("B Deadlift vom Boden (neuronal)", +lin[0], lin[1], { pct: lin[2], lift: "dl", rest: "3–4 min", note: "Linearer Aufbau 3×6 → 3×5 → 3×3 → 3×2 → 1RM" })
+    : PX("B Stehender Good Morning (neuronal)", 1, "3–5", { rest: "3–4 min", note: "Ein schwerer, zäher Satz; letzte Wdh. ≈ 0,3 m/s, danach ist das Training für diese Muskeln vorbei. Deadlift wieder nächste Woche" });
+  const upME = [meX("A1", P), meX("A2", Q), repX("B1", P), repX("B2", Q)].filter(Boolean);
+  const upDE = [has("bp") ? PX("A Speed-Bankdrücken", 9, "3", { pct: "50", lift: "bp", tempo: "X0X1", rest: "45 s" }) : null,
+    has("ohp") ? PX("B Schulterdrücken explosiv", 6, "3", { pct: "55–60", lift: "ohp", tempo: "X0X1", rest: "60 s" }) : null,
+    has("row") ? PX("C Pendlay Row explosiv", 8, "3", { pct: "60–65", lift: "row", tempo: "X0X1", rest: "45 s", note: "jede Wdh. vom Boden aus dem Stillstand" }) : null,
+    has("chin") ? PX("D Klimmzug explosiv", 6, "3", { tempo: "X0X1", rest: "60 s", note: "Körpergewicht, so schnell wie möglich hoch" }) : null].filter(Boolean);
+  const speedLow = LO.length ? (k => PX("B Speed-" + NM[k] + (k === "sq" ? " mit Band" : ""), 8, "2", { pct: "50–60", lift: k, rest: "45 s" }))(LO[i % LO.length]) : null;
+  const heavyLow = LO.length ? meX("A", LO) : null;
+  return { block: "final", label: "Conjugate · Woche " + (i + 1), note: (lin ? "Neuronale Deadlift-Woche. " : "Deadlift-Pause, neuronal mit Good Morning. ") + "Maximal-Effort-Übungen wechseln wöchentlich. Speed-Training am Dienstag, neuronaler Zug 72 h später.", sessions: [
+    sess(0, "Neural Upper (Maximal Effort)", [MC(), ...(upME.length ? upME : [PX("A Schulterdrücken stehend", 4, "5"), PX("B Langhantelrudern", 4, "8")]), PX("C1 Trizepsdrücken", 3, "10–12"), PX("C2 Face Pulls", 3, "12–15")]),
+    sess(1, "Speed Lower (Dynamic Effort)", [MC(), PX("A1 Speed Deadlift mit Band", 8, "3", { tempo: "X2X1", rest: "30 s", pct: "40–60", lift: "dl", note: "+ 15–25 % 1RM über Band; Stange ≥ 0,8 m/s, letzter Satz am explosivsten" }), PX("A2 Box Jump aus dem Sitzen", 8, "3", { tempo: "X0X0", rest: "90 s" }),
+      ...(speedLow ? [speedLow] : []), PX("C1 " + rot("Step-up", "Split Squat"), 3, "8 je Seite"), PX("C2 " + rot("Beinbeuger", "Glute Ham Raise"), 3, "8–10"), PX("D1 " + rot("Flat Back Extension isometrisch", "Incline Back Extension"), 3, rot("45 s", "10")), PX("D2 Seitlicher Rumpf", 3, "30 s je Seite"), DECO()]),
+    sess(3, "Speed Upper (Dynamic Effort)", [MC(), ...(upDE.length ? upDE : [PX("A Medizinball-Stoß explosiv", 5, "3"), PX("B Klimmzüge", 3, "8")]), PX("E Pallof Press", 3, "10 je Seite")]),
+    sess(4, "Neural Lower (Maximal Effort)", [MC(), ...(heavyLow ? [heavyLow] : []), me, PX("C1 " + rot("Belt Squat Marching", "Reverse Hyperextension"), 3, rot("60 s", "10–12")), PX("C2 Untere Bauchmuskeln", 3, "10"), PX("D1 Schlitten ziehen", 3, "20 m"), PX("D2 Sled Power Walk", 3, "20 m"), DECO()])] };
+}
+
+const WAVES = [{ sets: 5, reps: 5, tempo: "X1X1", acc: "Reverse Band oder Ketten" }, { sets: 8, reps: 3, tempo: "X4X1", acc: "Band" }, { sets: 6, reps: 4, tempo: "X1X1", acc: "Reverse Band oder Ketten" }, { sets: 10, reps: 2, tempo: "X4X1", acc: "Band" }];
+const PLYO = ["Box Jump aus dem Sitzen", "Box Jump stehend", "Standweitsprung", "Hürdensprünge"];
+function speedWeek(c, i) {
+  if (i === 12) return { block: "ftest", label: "Abschlusstest Explosiv- & Sprungkraft", note: "Kein Maximalversuch. Vergleiche mit den Eingangstests: Sprunghöhe in cm, Boxhöhe und Stangengeschwindigkeit.", sessions: [
+    sess(0, "Sprungkrafttest", [MC(), JUMP(), BOXJ("Seated Box Jump", "Startkraft"), BOXJ("Standing Box Jump", "Beschleunigungskraft")]),
+    sess(3, "Explosivkrafttest", [MC(), PX("Banded Deadlift: Geschwindigkeit", 3, "1", { pct: "50", lift: "dl", note: "Speed-Strength, Ziel ≥ 0,8 m/s" }), PX("Deadlift 4\" Defizit, maximal explosiv", 3, "1", { pct: "70", lift: "dl", note: "Strength-Speed" })])] };
+  const wv = Math.floor(i / 3), v = WAVES[wv], full = c.scope === "full", sq = c.scope !== "dl";
+  const sp = (nm, lift) => PX(nm, v.sets, v.reps, { pct: "40–60", lift, tempo: v.tempo, rest: "30–60 s", note: "mit " + v.acc + " (+ 15–25 % 1RM); Stange ≥ 0,8 m/s, sonst leichter" });
+  return { block: "final", label: "Speed-Welle " + (wv + 1) + " · Woche " + (i % 3 + 1), note: "Welle " + (wv + 1) + ": " + v.sets + "×" + v.reps + ", Tempo " + v.tempo + ", " + v.acc + ". Jede Wiederholung mit maximaler Power und perfekter Technik.", sessions: [
+    sess(0, "Explosiv Oberkörper", [MC(), ...(full ? [PX("A1 Speed-Bankdrücken", v.sets, v.reps, { pct: "45–55", lift: "bp", tempo: v.tempo, rest: "45 s" }), PX("A2 Medizinball-Brustpass", v.sets, "3", { rest: "60 s" })] : [PX("A Medizinball-Stoß explosiv", 5, "3")]), PX("B Klimmzüge", 3, "6–8"), PX("C Face Pulls", 3, "15")]),
+    sess(1, "Speed Deadlift", [MC(), sp("A1 Speed Deadlift", "dl"), PX("A2 " + PLYO[wv], v.sets, "3", { tempo: "X0X0", rest: "90 s" }), PX("C1 Split Squat", 3, "6 je Seite"), PX("C2 Glute Ham Raise", 3, "8"), PX("D Seitlicher Rumpf", 3, "30 s je Seite"), DECO()]),
+    sess(3, "Explosiv Oberkörper 2", [MC(), ...(full ? [PX("A Push Press explosiv", 5, "3", { pct: "60–70" })] : [PX("A Medizinball-Rotationswurf", 4, "5 je Seite")]), PX("B Rudern explosiv", 4, "5"), PX("C Pallof Press", 3, "10 je Seite")]),
+    sess(4, sq ? "Speed-Kniebeuge & Strength-Speed" : "Strength-Speed Deadlift", [MC(), ...(sq ? [sp("A1 Speed-Kniebeuge", "sq"), PX("A2 Box Jump stehend", v.sets, "3", { rest: "90 s" }), PX("B Deadlift 4\" Defizit, maximal explosiv", 4, "2", { pct: "60–70", lift: "dl" })]
+      : [PX("A1 Deadlift 4\" Defizit, maximal explosiv", 5, "2", { pct: "60–70", lift: "dl", note: "Strength-Speed" }), PX("A2 Box Jump stehend", 5, "3", { rest: "90 s" }), PX("B Frontkniebeuge explosiv", 3, "3")]), PX("C1 Reverse Hyperextension", 3, "10–12"), PX("C2 Hanging Leg Raise", 3, "8–10"), DECO()])] };
+}
+
+/* ---------- Kompakt-Variante: 3 Einheiten pro Woche (Mo, Mi, Fr) ---------- */
+const W3 = [0, 2, 4];
+const isMC = x => /^Motor Control/.test(x.name), isDE = x => /^Dekompression/.test(x.name);
+const withDeco = ex => ex.some(isDE) ? ex : [...ex, DECO()];
+function compactWeek(wk, c, i) {
+  const S = wk.sessions; let out = null, extra = "";
+  if (S.length <= 3) return wk;
+  if (wk.block === "hyp") { out = [S[0], S[1 + (i % 2) * 2], S[2]]; extra = "Der Oberkörpertag wechselt wöchentlich zwischen Variante 1 und 2."; }
+  else if (wk.block === "norw") {
+    const ex = d => S[d].ex, sc = c.scope;
+    const third = sc === "full" ? [ex(2)[0], ex(2)[1], ex(3)[2], ex(3)[3], ex(2)[4], ex(2)[5], ex(2)[6]]
+      : [ex(3)[0], ex(3)[1], ex(2)[2], sc === "dl" ? ex(2)[3] : ex(3)[3], ex(2)[4], ex(2)[5], ex(2)[6]];
+    out = [S[0], { ...S[1], ex: withDeco(S[1].ex) }, { name: sc === "full" ? "Hüftstreckung & Klimmzug" : sc === "dl" ? "Hüftstreckung & Kniebeuge" : "Hüftstreckung & Oberkörper", ex: withDeco(third) }];
+    extra = "Pro Einheit zwei Hauptübungen, eine Variante weniger als im regulären Block.";
+  }
+  else if (wk.block === "supra") {
+    if (S.length === 9) { out = [{ ...S[0], name: "Einheit A: Kniebeuge, Klimmzug, Dips" }, { ...S[1], name: "Einheit B: Deadlift Defizit" }, { ...S[2], name: "Einheit C: Frontkniebeuge, Chin-ups" }]; extra = "Kompakt: je eine Einheit statt morgens und abends."; }
+    else out = S.slice(0, 3);
+  }
+  else if (wk.block === "final" && c.goal === "max") {
+    const del = S[1].ex.filter(x => !isDE(x) && !/^(C2|D1) /.test(x.name)), deu = S[2].ex.filter(x => !isMC(x) && !/Pallof/.test(x.name)).slice(0, 2).map((x, k) => ({ ...x, name: "E" + (k + 1) + " " + x.name.replace(/^[A-Z]\d? /, "") }));
+    out = [{ name: "Speed Ganzkörper (Dynamic Effort)", ex: withDeco([...del, ...deu]) }, S[0], S[3]];
+    extra = "Kompakt: Speed-Tag Montag, neuronaler Unterkörper Freitag (96 h später).";
+  }
+  else if (wk.block === "final") {
+    const up = S[0].ex.filter(x => /^A/.test(x.name)).map((x, k) => ({ ...x, name: "E" + (k + 1) + " " + x.name.replace(/^[A-Z]\d? /, "") }));
+    out = [{ name: "Speed Deadlift & Oberkörper explosiv", ex: withDeco([...S[1].ex.filter(x => !isDE(x) && !/^D /.test(x.name)), ...up]) }, S[2], S[3]];
+  }
+  if (!out) return wk;
+  return { ...wk, note: wk.note + " " + (extra ? extra + " " : "") + "Kompakt: 3 Einheiten (Mo, Mi, Fr).", sessions: out.map((x, k) => ({ ...x, wd: W3[k] })) };
+}
+const progAvg = weeks => weeks.reduce((a, w) => a + w.sessions.length, 0) / weeks.length;
+function genProgram(c) {
+  const weeks = genProgramRaw(c);
+  if (!c.compact) return weeks;
+  let hi = 0;
+  return weeks.map(w => compactWeek(w, c, w.block === "hyp" ? hi++ : 0));
+}
+function genProgramRaw(c) {
+  const weeks = [];
+  if (c.tests) weeks.push(testWeek(c));
+  for (let i = 0; i < c.hypWeeks; i++) weeks.push(hypWeek(c, i, c.hypWeeks));
+  for (let i = 0; i < 8; i++) weeks.push(norwWeek(c, i));
+  weeks.push(...supraWeeks(c));
+  if (c.goal === "max") for (let i = 0; i < 9; i++) weeks.push(conjWeek(c, i));
+  else for (let i = 0; i < 13; i++) weeks.push(speedWeek(c, i));
+  return weeks;
+}
+const progBlocks = weeks => { const out = []; weeks.forEach((w, i) => { const k = w.block === "ftest" ? "final" : w.block; const last = out[out.length - 1]; if (last && last.k === k) last.n++; else out.push({ k, from: i, n: 1, label: w.block === "hyp" ? w.label.split(":")[0] : BLOCK_NAMES[k] }); }); return out; };
+function timeline(weeks, cur) {
+  const bl = progBlocks(weeks), W = weeks.length;
+  const bar = el("div", { class: "tl", role: "img", "aria-label": bl.map(b => b.label + " " + b.n + " Wochen").join(", ") }, bl.map(b => el("span", { class: "b-" + b.k, style: "flex:" + b.n, title: b.label }, b.n > 1 ? String(b.n) : "")));
+  const box = el("div", { class: "stack", style: "gap:6px" }, bar);
+  if (cur != null && cur >= 0 && cur < W) box.append(el("div", { class: "tlm", style: "padding-left:calc(" + ((cur + .5) / W * 100).toFixed(1) + "% - 1.6rem)" }, "▲ jetzt"));
+  box.append(el("div", { class: "legend" }, bl.map(b => el("span", {}, el("i", { class: "b-" + b.k }), b.label + " (W" + (b.from + 1) + (b.n > 1 ? "–" + (b.from + b.n) : "") + ")"))));
+  return box;
+}
+function exList(ex, rm) {
+  return el("ul", { class: "exl" }, ex.map(x => el("li", {}, el("span", { text: x.name }), el("b", { class: "num", text: x.sets + " × " + x.reps }), exInfo(x, rm) ? el("small", { text: exInfo(x, rm) }) : null)));
+}
+const nextMonday = () => { const t = dayStart(Date.now()); return wdIdx(t) === 0 ? t : addDays(weekStart(t), 7); };
+
+/* ---------- Kraftblock builder ---------- */
+function openProgram(plan, target) {
+  const cfg = plan ? clone(plan.cfg) : { goal: "max", scope: "dl", hyp: "anaconda", hypWeeks: 3, norw: 8, supra: "none", tests: true, conj: [], rm: { dl: "", sq: "", bp: "" } };
+  if (!cfg.conj) cfg.conj = CONJ_DEF[cfg.scope].slice();
+  ui.pg = { id: plan ? plan.id : null, created: plan ? plan.created : null, name: plan ? plan.name : "", anchor: plan ? plan.anchor : nextMonday(), cfg, target: target ? target.id : null, targetName: target ? target.name : null, err: "", pw: 0 };
+  ui.screen = "program"; renderProgramBuilder(); window.scrollTo(0, 0);
+}
+function renderProgramBuilder() {
+  const g = ui.pg, c = g.cfg;
+  const w = el("div", { class: "wrap" });
+  const pick = (obj, key, cb) => el("div", { class: "tpls", role: "group" }, Object.entries(obj).map(([k, o]) => el("button", { class: "toggle tpl", "aria-pressed": String(String(c[key]) === String(k)), onclick: () => { c[key] = cb ? cb(k) : k; renderProgramBuilder(); } }, o.label, el("span", { text: o.sub }))));
+  const sec = (no, title, ...kids) => el("section", { class: "sec" }, el("span", { class: "no", text: String(no) }), el("div", {}, el("h2", { text: title }), ...kids));
+  w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: (g.id ? "Kraftblock bearbeiten" : "Neuer Kraftblock") + (g.targetName ? " für " + g.targetName : "") }), el("h1", { text: g.name || "Kraftblock" }))));
+  w.append(el("p", { class: "muted", text: "Blockperiodisierung nach dem Deadlift-Modul: Hypertrophie → Norwegischer Block → (Supra-Max) → Abschluss. Jeder Block bereitet den nächsten vor." }));
+  w.append(el("label", { for: "pg-name" }, "Name", el("input", { id: "pg-name", value: g.name, maxlength: "60", placeholder: "z. B. Deadlift-Block Frühjahr", oninput: e => g.name = e.target.value })));
+  const avgOf = cp => fn(progAvg(genProgram({ ...c, compact: cp })));
+  w.append(sec(1, "Trainingsumfang", el("div", { class: "tpls", role: "group" },
+    el("button", { class: "toggle tpl", "aria-pressed": String(!c.compact), onclick: () => { c.compact = false; renderProgramBuilder(); } }, "Regulär: 4 Einheiten pro Woche", el("span", { text: "Mo, Di, Do, Fr · mit dieser Auswahl Ø " + avgOf(false) + " pro Woche" })),
+    el("button", { class: "toggle tpl", "aria-pressed": String(!!c.compact), onclick: () => { c.compact = true; renderProgramBuilder(); } }, "Kompakt: 3 Einheiten pro Woche", el("span", { text: "Mo, Mi, Fr · mit dieser Auswahl Ø " + avgOf(true) + " pro Woche" })))));
+  w.append(sec(2, "Ziel am Ende", pick(P_GOALS, "goal")));
+  w.append(sec(3, "Was wird periodisiert?", pick(P_SCOPES, "scope", k => { c.conj = CONJ_DEF[k].slice(); return k; })));
+  w.append(sec(4, "Hypertrophie-Teil", pick(P_HYP, "hyp"),
+    el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Dauer:" }), [2, 3].map(n => el("button", { class: "small toggle", "aria-pressed": String(c.hypWeeks === n), onclick: () => { c.hypWeeks = n; renderProgramBuilder(); } }, n + " Wochen")))));
+  w.append(sec(5, "Norwegischer Block (8 Wochen)", el("p", { class: "muted small-t", text: "Zwei Phasen à 4 Wochen: jede Woche ein Satz mehr und eine Wiederholung weniger, 60–85 % 1RM. Phase 2 startet beim Verhältnis aus Phase 1, Woche 2." }),
+    el("div", { class: "tpls", role: "group" }, [10, 8, 6].map(n => el("button", { class: "toggle tpl", "aria-pressed": String(c.norw === n), onclick: () => { c.norw = n; renderProgramBuilder(); } }, "Start mit " + NORW[n][0][0] + "×" + NORW[n][0][1], el("span", { text: NORW[n].map(([s, r]) => s + "×" + r).join(" · ") }))))));
+  w.append(sec(6, "Supra-Max (optional)", pick(P_SUPRA, "supra")));
+  w.append(sec(7, "Abschluss", el("div", { class: "note", text: c.goal === "max"
+    ? "Conjugate-Block (9 Wochen): Mo Neural Upper, Di Speed Lower, Do Speed Upper, Fr Neural Lower. Deadlift linear 3×6 → 3×5 → 3×3 → 3×2 im Wechsel mit Good-Morning-Wochen. Die übrigen Lifts bekommen je einen Maximal-Effort- und einen Speed-Tag; wechseln wöchentlich. Woche 9: neue 1RM."
+    : "Speed-Wellen (12 Wochen): 5×5 → 8×3 → 6×4 → 10×2 mit Band bzw. Ketten bei 40–60 % 1RM, gekoppelt mit Sprüngen. Zum Schluss Sprungkrafttest (Sprunghöhe in cm) und Explosivkrafttest statt 1RM." }),
+    c.goal === "max" ? el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Lifts im Conjugate-Block" }),
+      el("div", { class: "mchips" }, el("button", { class: "toggle", "aria-pressed": "true", disabled: true, title: "immer dabei" }, "Deadlift"),
+        Object.entries(CONJ_LIFTS).map(([k, l]) => el("button", { class: "toggle", "aria-pressed": String(c.conj.includes(k)), onclick: () => { c.conj = c.conj.includes(k) ? c.conj.filter(x => x !== k) : [...c.conj, k]; renderProgramBuilder(); } }, l)))) : null));
+  const need = new Set(["dl", ...(c.scope !== "dl" ? ["sq"] : []), ...(c.scope === "full" ? ["bp"] : []), ...(c.goal === "max" ? c.conj : [])]);
+  const lifts = [["dl", "Deadlift"], ["sq", "Kniebeuge"], ["fsq", "Frontkniebeuge"], ["bp", "Bankdrücken"], ["ohp", "Schulterdrücken"], ["chin", "Klimmzug Zusatzgewicht"], ["row", "Pendlay Row"]].filter(([k]) => need.has(k));
+  w.append(sec(8, "Startwerte & Termin",
+    el("label", { class: "check", for: "pg-tests" }, el("input", { id: "pg-tests", type: "checkbox", checked: c.tests ? true : null, onchange: e => { c.tests = e.target.checked; renderProgramBuilder(); } }), "Mit Eingangswoche: Clearance-Test (176 s isometrisch) und Predictor Lifts"),
+    el("div", { class: "grid3" }, lifts.map(([k, l]) => el("label", { for: "pg-rm-" + k }, l + "-1RM (kg, optional)", el("input", { id: "pg-rm-" + k, type: "number", inputmode: "decimal", min: "0", step: "2.5", value: c.rm[k] || "", oninput: e => { c.rm[k] = e.target.value; } })))),
+    el("p", { class: "muted small-t", text: "Mit 1RM rechnet der Plan Prozentangaben in kg um." }),
+    el("label", { for: "pg-start", style: "max-width:16rem" }, "Start (Montag der ersten Woche)", el("input", { id: "pg-start", type: "date", value: isoDate(g.anchor), onchange: e => { const t = parseIso(e.target.value); if (t) { g.anchor = t; renderProgramBuilder(); } } }))));
+  const weeks = genProgram(c), W = weeks.length;
+  g.pw = Math.min(g.pw, W - 1);
+  const pv = weeks[g.pw];
+  w.append(el("section", { class: "sec" }, el("span", { class: "no", text: "9" }), el("div", {}, el("h2", { text: "Vorschau" }),
+    el("p", { class: "muted", text: W + " Wochen: " + fdShort(g.anchor) + " bis " + fdShort(addDays(g.anchor, W * 7 - 1)) + " · " + weeks.reduce((a, x) => a + x.sessions.length, 0) + " Einheiten, Ø " + fn(progAvg(weeks)) + " pro Woche" }),
+    timeline(weeks, null),
+    el("div", { class: "weekpick", role: "group", "aria-label": "Woche wählen" }, weeks.map((wk, i) => el("button", { class: "toggle b-btn", "aria-pressed": String(i === g.pw), title: wk.label, onclick: () => { g.pw = i; renderProgramBuilder(); } }, String(i + 1)))),
+    el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Woche " + (g.pw + 1) + " · " + pv.label }), el("p", { class: "small-t muted", text: pv.note }),
+      pv.sessions.map(s => el("div", { class: "stack", style: "gap:6px" }, el("strong", { text: fdShort(addDays(g.anchor, g.pw * 7 + s.wd)) + " · " + s.name }), exList(s.ex, c.rm)))))));
+  w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
+    el("button", { class: "ghost", onclick: () => { ui.screen = g.target ? "client" : null; ui.pg = null; render(); } }, "Abbrechen"),
+    g.err ? el("span", { class: "err", text: g.err }) : null, el("span", { class: "spacer" }),
+    el("button", { class: "primary", onclick: saveProgram }, g.target ? "Für Kunden speichern" : "Kraftblock speichern"))));
+  const y = window.scrollY; app.replaceChildren(w); window.scrollTo(0, y);
+}
+async function saveProgram() {
+  const g = ui.pg, c = g.cfg;
+  Object.keys(c.rm).forEach(k => { const v = parseFloat(String(c.rm[k]).replace(",", ".")); c.rm[k] = v > 0 ? v : ""; });
+  const weeks = genProgram(c);
+  const id = g.id || rid("p");
+  const body = { mode: "program", name: g.name.trim() || "Kraftblock " + P_GOALS[c.goal].label, cfg: c, weeks, anchor: dayStart(g.anchor), freq: c.compact ? 3 : 4,
+    splitLabel: "Kraftblock " + (c.compact ? "kompakt" : "regulär") + " · " + P_GOALS[c.goal].label + " · " + P_SCOPES[c.scope].label, days: [], issues: [], kept: false, created: g.created || Date.now(), updated: Date.now() };
+  const base = g.target ? "clients/" + g.target : me();
+  const ok = await write(id, () => S.db.doc(base + "/plans/" + id).set(body));
+  if (!ok) return;
+  if (g.target) {
+    await write("cp-" + g.target, () => S.db.doc("clients/" + g.target).update({ active: activeSummary({ ...body, id }), updated: Date.now() }));
+    const c2 = S.clients.find(x => x.id === g.target);
+    toast("Kraftblock für " + (g.targetName || "Kunden") + " gespeichert"); ui.pg = null;
+    if (c2) openClient(c2); else { ui.screen = null; render(); }
+    return;
+  }
+  const curActive = S.profile && S.profile.active && S.profile.active.planId;
+  if (!curActive || curActive === id || !g.id) await writeProfile({ active: activeSummary({ ...body, id }) });
+  toast("Kraftblock gespeichert"); ui.pg = null; ui.screen = null; ui.tab = "train"; render(); window.scrollTo(0, 0);
+}
+
+/* ---------- Kraftblock in training and plan lists ---------- */
+function progWeekIdx(p, t) { return Math.floor(daysBetween(dayStart(p.anchor), t) / 7); }
+function renderProgramTrain(w, plan) {
+  const now = Date.now(), W = plan.weeks.length, cur = progWeekIdx(plan, now), rm = plan.cfg.rm;
+  if (ui.pwPlan !== plan.id) { ui.pwPlan = plan.id; ui.pw = Math.max(0, Math.min(W - 1, cur)); }
+  const v = ui.pw, wk = plan.weeks[v];
+  const done = (wi, si) => S.logs.find(l => l.planId === plan.id && l.dayIdx === wi * 100 + si);
+  w.append(el("div", { class: "card" },
+    el("div", { class: "between" }, el("span", { class: "eyebrow", text: cur < 0 ? "Startet am " + fdShort(plan.anchor) : cur >= W ? "Kraftblock abgeschlossen" : "Woche " + (cur + 1) + " von " + W }), el("span", { class: "muted small-t", text: plan.name })),
+    el("h2", { text: cur >= 0 && cur < W ? plan.weeks[cur].label : P_GOALS[plan.cfg.goal].label }),
+    timeline(plan.weeks, cur)));
+  const prevB = el("button", { class: "small", disabled: v <= 0 ? true : null, "aria-label": "Vorige Woche", onclick: () => { ui.pw = v - 1; render(); } }, "‹");
+  const nextB = el("button", { class: "small", disabled: v >= W - 1 ? true : null, "aria-label": "Nächste Woche", onclick: () => { ui.pw = v + 1; render(); } }, "›");
+  w.append(el("div", { class: "weeknav" }, prevB, el("div", { style: "flex:1;min-width:0" }, el("h2", { text: "Woche " + (v + 1) + (v === cur ? " (aktuell)" : "") }), el("span", { class: "muted small-t", text: fdShort(addDays(plan.anchor, v * 7)) + " – " + fdShort(addDays(plan.anchor, v * 7 + 6)) + " · " + wk.label })), nextB,
+    v !== cur && cur >= 0 && cur < W ? el("button", { class: "small ghost", onclick: () => { ui.pw = cur; render(); } }, "Heute") : null));
+  w.append(el("p", { class: "small-t muted", text: wk.note }));
+  const today = dayStart(now);
+  wk.sessions.forEach((s, si) => {
+    const dt = addDays(plan.anchor, v * 7 + s.wd), lg = done(v, si);
+    w.append(el("div", { class: "card" + (dt === today && !lg ? " psess-today" : "") },
+      el("div", { class: "between" }, el("h3", { text: s.name }), el("span", { class: "chip " + (lg ? "ok" : dt === today ? "acc" : ""), text: lg ? "Erledigt " + fdShort(lg.at) : dt === today ? "Heute" : fdShort(dt) })),
+      exList(s.ex, rm),
+      el("div", {}, el("button", { class: lg ? "small" : "primary", onclick: () => startProgramSession(plan, v, si) }, lg ? "Nochmal eintragen" : "Training starten"))));
+  });
+  if (S.logs.length) { w.append(el("h2", { text: "Zuletzt" })); renderHistory(w, S.logs.slice(0, 3), false); }
+}
+/* target reps-in-reserve per exercise in a Kraftblock week (null = no RIR, e.g. jumps, holds, carries) */
+function rirFor(x, wk, c) {
+  if (x.rir !== undefined || x.rirSets) return { rir: x.rir === undefined ? null : x.rir, rirSets: x.rirSets || null };
+  const nm = x.name, reps = String(x.reps), N = (r, sets) => ({ rir: r, rirSets: sets || null });
+  if (x.unit || /Motor Control|Dekompression|aushängen|Tabata|Box Jump|Sprung|Countermovement|Medizinball|Hürden|Standweit|Schlitten|Sled|isometrisch|Clearance|Seitlicher Rumpf|Plank|Marching/i.test(nm) || /\d\s*(s|min|m)$/.test(reps) || /max/.test(reps)) return N(null);
+  if (/1RM|schwerster Satz/.test(nm) || wk.block === "test" || wk.block === "supra") return N("0");
+  if (wk.block === "rec") return N("3–4");
+  if (/Speed|explosiv/i.test(nm)) return N("4–6");
+  if (wk.block === "hyp") {
+    if (c.hyp === "gvt" && +x.sets === 10) return N(null, Array.from({ length: 10 }, (_, j) => j < 5 ? "3–4" : j < 8 ? "2–3" : "1–2"));
+    if (c.hyp === "anaconda" && +x.sets === 10) return N(null, Array.from({ length: 10 }, (_, j) => j < 6 ? "3–4" : "1–2"));
+    return N(c.hyp === "prefatigue" ? "1–2" : "2–3");
+  }
+  if (wk.block === "norw") {
+    if (/^(Support|Assistenz)|ergänzend/.test(nm)) return N("2–3");
+    const m = wk.label.match(/Phase (\d), Woche (\d)/), i = m ? (+m[1] - 1) * 4 + (+m[2] - 1) : 0;
+    return N(["3–4", "2–3", "2–3", "1–2", "3–4", "2–3", "2–3", "1–2"][i]);
+  }
+  if (/Top-Satz/.test(nm)) return N("0–1");
+  if (/\(neuronal\)/.test(nm)) return N(/Good Morning/.test(nm) ? "0–1" : "1–2");
+  if (/Wiederholungsmethode/.test(nm)) return N("1–2");
+  return N("2–3");
+}
+function startProgramSession(plan, wi, si) {
+  const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
+  ui.ses = { planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: "W" + (wi + 1) + " · " + s.name, at: Date.now(),
+    exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg); const e = { name: x.name, target: x.sets + " × " + x.reps, info: exInfo(x, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
+      sets: Array.from({ length: Math.max(1, Math.min(12, parseInt(x.sets, 10) || 1)) }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }; e.sug = nextSug(e); return e; }), note: "" };
+  openSession();
+}
+function programCard(p, isActive, editable, client) {
+  const W = p.weeks.length, cur = progWeekIdx(p, Date.now());
+  return el("article", { class: "card" },
+    el("div", { class: "between" }, el("h3", { text: p.name }), el("div", { class: "chips" }, isActive ? el("span", { class: "chip acc", text: "Aktiv" }) : null, el("span", { class: "chip", text: "Kraftblock" }))),
+    el("div", { class: "meta" }, el("span", {}, el("b", { text: P_GOALS[p.cfg.goal].label })), el("span", { text: P_SCOPES[p.cfg.scope].label }), el("span", {}, el("b", { text: p.cfg.compact ? "Kompakt" : "Regulär" }), " Ø " + fn(progAvg(p.weeks)) + "×/Woche"), el("span", {}, el("b", { text: String(W) }), " Wochen"), el("span", { text: fdShort(p.anchor) + " – " + fdShort(addDays(p.anchor, W * 7 - 1)) })),
+    el("div", { class: "small-t muted", text: P_HYP[p.cfg.hyp].label + " (" + p.cfg.hypWeeks + " Wo.) → Norwegisch ab " + NORW[p.cfg.norw][0].join("×") + (p.cfg.supra !== "none" ? " → " + P_SUPRA[p.cfg.supra].label : "") + " → " + (p.cfg.goal === "max" ? "Conjugate (Deadlift" + (p.cfg.conj || CONJ_DEF[p.cfg.scope]).map(k => ", " + CONJ_LIFTS[k].replace(" (Zusatzgewicht)", "")).join("") + ") + 1RM" : "Speed-Wellen + Sprung- & Explosivkrafttest") }),
+    timeline(p.weeks, cur >= 0 && cur < W ? cur : null),
+    el("div", { class: "row" },
+      editable && !isActive ? el("button", { class: "small", onclick: () => writeProfile({ active: activeSummary(p) }).then(() => toast("Aktiver Plan geändert")) }, "Als aktiv setzen") : null,
+      editable || client ? el("button", { class: "small", onclick: () => openProgram(p, client || null) }, "Bearbeiten") : null,
+      editable ? el("button", { class: "small ghost danger", onclick: ev => {
+        if (ui.delArm[p.id]) { delete ui.delArm[p.id]; deletePlan(p); return; }
+        ui.delArm[p.id] = true; ev.currentTarget.textContent = "Wirklich löschen?";
+        setTimeout(() => { if (ui.delArm[p.id]) { delete ui.delArm[p.id]; render(); } }, 4000);
+      } }, "Löschen") : null));
+}
+
+/* ---------- session (logging) ---------- */
+const setTxt = q => (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + q.reps + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
+const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(parseFloat(String(v).replace(",", ".")));
+const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
+const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
+const rirSummary = x => { if (!x.rirSets) return x.rir; const out = []; x.rirSets.forEach((t, j) => { const l = out[out.length - 1]; if (l && l.t === t) l.to = j; else out.push({ t, from: j, to: j }); }); return out.map(o => "S" + (o.from + 1) + (o.to > o.from ? "–" + (o.to + 1) : "") + ": " + o.t).join(", "); };
+/* ≈ 2,5 % Last pro RIR Abweichung vom Zielbereich, gerundet auf 2,5 kg (unter 20 kg auf 1 kg) */
+function adjustKg(kg, rir, tgt) {
+  const [lo, hi] = tgt; if (rir >= lo && rir <= hi) return kg;
+  const step = kg >= 20 ? 2.5 : 1, f = Math.max(0.85, Math.min(1.12, 1 + 0.025 * (rir - (lo + hi) / 2)));
+  let r = Math.round(kg * f / step) * step;
+  if (rir < lo && r >= kg) r = kg - step; if (rir > hi && r <= kg) r = kg + step;
+  return Math.max(0, r);
+}
+function lastNFor(name, n) {
+  const k = name.toLowerCase(), out = [];
+  for (const l of S.logs) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
+  return out;
+}
+/* Ober- oder Unterkörper: erst am Übungsnamen, sonst an der Einheit */
+const LOWER_RX = /kniebeuge|squat|deadlift|kreuzheben|beinpresse|ausfallschritt|lunge|split|hip thrust|good morning|beinbeuger|beinstrecker|leg curl|leg press|wade|glute|hüft|step-up|rumänisch|rdl|beincurl|abduktor|adduktor|sumo|front squat/i;
+const UPPER_RX = /bank|drücken|press|rudern|row|klimmzug|chin|pull|latzug|latziehen|dips|curl|trizeps|bizeps|schulter|seitheben|face pull|fliegende|butterfly/i;
+function regionOf(name, muscles) {
+  if (LOWER_RX.test(name) && !/arm|bizeps|trizeps/i.test(name)) return "lower";
+  if (UPPER_RX.test(name)) return "upper";
+  const low = ["Quadrizeps", "Beinbizeps", "Gesäß", "Waden"];
+  return muscles && muscles.length && muscles.every(m => low.includes(m) || m === "Bauch") ? "lower" : "upper";
+}
+function nextSug(x) {
+  if (x.unit === "cm") return null;
+  const last = lastFor(x.name); if (!last) return null;
+  const work = last.sets.map((q, j) => ({ q, j })).filter(o => !o.q.w && o.q.kg != null);
+  if (x.goalReps && work.length && work.every(o => o.q.reps >= x.goalReps)) {
+    const ref = Math.max(...work.map(o => o.q.kg));
+    const prev = lastNFor(x.name, 2)[1];
+    const pw = prev ? prev.sets.filter(q => !q.w && q.kg != null) : [];
+    const twice = pw.length && pw.every(q => q.reps >= x.goalReps) && Math.max(...pw.map(q => q.kg)) >= ref;
+    if (!twice) return { kg: ref, text: "Ziel-Wiederholungen letztes Mal (" + fdate(last.at) + ") in allen Arbeitssätzen mit " + fmtNum(ref) + " kg geschafft. Schaffst du das heute wieder, wird beim nächsten Training erhöht (2-for-2-Regel)." };
+    const lower = x.region === "lower", step = ref >= 20 ? 2.5 : 1;
+    const rirs = work.map(o => o.q.rir).filter(v => v != null), hiT = x.rir ? rng(x.rir)[1] : null;
+    const easy = hiT != null && rirs.length && rirs.reduce((a, v) => a + v, 0) / rirs.length >= hiT + 2;
+    const pct = lower ? (easy ? 10 : 5) : (easy ? 5 : 2.5);
+    let inc = Math.max(step, Math.round(ref * pct / 100 / step) * step);
+    if (lower) inc = Math.min(inc, 7.5);
+    const kg = ref + inc;
+    return { kg, up: true, text: "Gewicht erhöhen: " + fmtNum(kg) + " kg (+" + fmtNum(inc) + " kg, " + (lower ? "Unterkörper" : "Oberkörper") + " " + fmtNum(pct) + " %" + (easy ? ", RIR deutlich über Ziel" : "") + "). Zweimal hintereinander alle Arbeitssätze mit " + x.goalReps + " Wdh. geschafft (" + fdate(prev.at) + " und " + fdate(last.at) + ")." };
+  }
+  if (!(x.rir || x.rirSets)) return null;
+  const ws = work.filter(o => o.q.rir != null);
+  if (!ws.length) return null;
+  let dev = 0; ws.forEach(({ q, j }) => { const [lo, hi] = rng(rirStr(x, j)); dev += q.rir < lo ? q.rir - lo : q.rir > hi ? q.rir - hi : 0; }); dev /= ws.length;
+  const ref = ws[0].q.kg; let kg = ref;
+  if (Math.abs(dev) >= 0.5) { const step = ref >= 20 ? 2.5 : 1; kg = Math.round(ref * Math.max(0.85, Math.min(1.12, 1 + 0.025 * dev)) / step) * step; if (dev < 0 && kg >= ref) kg = ref - step; if (dev > 0 && kg <= ref) kg = ref + step; }
+  const d = Math.round(Math.abs(dev) * 10) / 10;
+  return { kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg im 1. Arbeitssatz. " + (Math.abs(dev) < 0.5 ? "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) lag die RIR im Ziel: Gewicht halten." : "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) im Schnitt " + fmtNum(d) + " RIR " + (dev > 0 ? "mehr" : "weniger") + " als Ziel, deshalb " + (dev > 0 ? "mehr" : "weniger") + " Gewicht.") };
+}
+const fmtNum = v => Number(v).toLocaleString("de-DE");
+function bestCm(name) {
+  const n = name.toLowerCase(); let best = null;
+  for (const l of S.logs) for (const x of (l.exercises || [])) if (x.name.toLowerCase() === n) for (const q of x.sets) if (q.cm != null && (!best || q.cm > best.cm)) best = { cm: q.cm, at: l.at };
+  return best;
+}
+function lastFor(name) {
+  const n = name.toLowerCase();
+  for (const l of S.logs) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps) }; }
+  return null;
+}
+function startSession(plan, dayIdx) {
+  const d = plan.days[dayIdx], R = S.rules, rt = R.rirMin === R.rirMax ? String(R.rirMin) : R.rirMin + "–" + R.rirMax;
+  ui.ses = { planId: plan.id, planName: plan.name, dayIdx, dayName: (isWeekly(plan) ? WDS[dayIdx % 7] + " · " : "") + d.name, at: Date.now(),
+    exercises: d.exercises.map(x => {
+      const types = Array.isArray(x.types) && x.types.length ? x.types : Array.from({ length: x.sets }, () => "A");
+      const nW = types.filter(t => t === "W").length, nA = types.length - nW, goal = REP_CHOICES.includes(+x.reps) ? +x.reps : null;
+      const hasPlan = Array.isArray(x.setRir) && x.setRir.length === types.length;
+      const e = { name: x.name, target: (nW ? nW + " Aufwärm + " : "") + nA + " × " + (x.reps || "–"), goalReps: goal, region: regionOf(x.name, d.muscles), rir: hasPlan ? null : rt, rirSets: hasPlan ? x.setRir.slice() : null,
+        sets: types.map((t, k) => ({ kg: "", reps: "", rir: "", w: t === "W", tReps: hasPlan && x.setReps[k] ? +x.setReps[k] : (t === "A" && goal ? goal : null) })) };
+      e.sug = nextSug(e); return e; }), note: "" };
+  openSession();
+}
+function persistSes() { lsSet("tt-session-" + S.uid, ui.ses); }
+function openSession() { ui.screen = "session"; persistSes(); renderSession(); window.scrollTo(0, 0); }
+function renderSession() {
+  const s = ui.ses;
+  const w = el("div", { class: "wrap" });
+  w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: s.planName + " · seit " + ftime(s.at) }), el("h1", { text: s.dayName }))));
+  if (s.exercises.some(x => x.rir || x.rirSets)) w.append(el("p", { class: "small-t muted", text: "RIR = Wiederholungen im Tank: Wie viele saubere Wiederholungen wären noch gegangen? Gib sie nach jedem Satz ein. Daraus passt die App das Gewicht für den nächsten Satz und das nächste Training an. Ein grau vorgeschlagenes Gewicht wird übernommen, wenn du das kg-Feld leer lässt." }));
+  s.exercises.forEach((x, i) => {
+    const last = lastFor(x.name), cm = x.unit === "cm", hasRir = !cm && !!(x.rir || x.rirSets);
+    const tb = el("tbody"), kgIn = [], hint = el("p", { class: "rir-hint", hidden: true });
+    const eff = q => numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null);
+    const refresh = () => {
+      const msgs = [], work = x.sets.map((q, j) => j).filter(j => !x.sets[j].w), warms = x.sets.map((q, j) => j).filter(j => x.sets[j].w);
+      work.forEach((j, n) => {
+        const st = x.sets[j]; let sug = n === 0 && x.sug ? x.sug.kg : null, why = "";
+        if (n > 0) {
+          const pj = work[n - 1], pv = x.sets[pj], pk = eff(pv), pr = numOf(pv.rir);
+          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")"; }
+          else if (pk != null) sug = pk;
+        }
+        st.sug = sug;
+        if (kgIn[j]) kgIn[j].placeholder = sug != null ? fmtNum(sug) : "kg";
+        if (why && st.kg === "") msgs.push(why);
+        if (x.goalReps && parseInt(st.reps, 10) >= x.goalReps && repIn[j]) repIn[j].classList.add("hit"); else if (repIn[j]) repIn[j].classList.remove("hit");
+      });
+      const top = work.length ? eff(x.sets[work[0]]) : null, ramp = { 1: [.6], 2: [.5, .75], 3: [.4, .6, .8] }[warms.length] || warms.map((_, k) => .3 + .55 * k / Math.max(1, warms.length - 1));
+      warms.forEach((j, k) => { const st = x.sets[j]; const step = top >= 20 ? 2.5 : 1; st.sug = top != null ? Math.max(0, Math.round(top * ramp[k] / step) * step) : null; if (kgIn[j]) kgIn[j].placeholder = st.sug != null ? fmtNum(st.sug) : "kg"; });
+      hint.textContent = msgs.join(" · "); hint.hidden = !msgs.length;
+    };
+    const repIn = [];
+    x.sets.forEach((st, j) => {
+      const id = "se-" + i + "-" + j;
+      if (cm) {
+        const tr = el("tr", { class: st.cm ? "done" : null }, el("td", { text: String(j + 1) }),
+          el("td", {}, el("input", { id: id + "c", type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Höhe in cm, Versuch " + (j + 1), value: st.cm || "", placeholder: "cm",
+            oninput: e => { st.cm = e.target.value; tr.className = st.cm ? "done" : ""; persistSes(); } })), el("td"));
+        tb.append(tr); return;
+      }
+      const kg = el("input", { id: id + "k", type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht Satz " + (j + 1), value: st.kg, placeholder: "kg",
+        oninput: e => { st.kg = e.target.value; persistSes(); refresh(); } });
+      kgIn[j] = kg;
+      const workNo = x.sets.slice(0, j + 1).filter(q => !q.w).length;
+      const rp = el("input", { id: id + "r", type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: st.tReps ? String(st.tReps) : !st.w && x.goalReps ? String(x.goalReps) : last && last.sets[j] ? String(last.sets[j].reps) : "Wdh.",
+          oninput: e => { st.reps = e.target.value; tr.className = (st.reps ? "done" : "") + (st.w ? " warm" : ""); persistSes(); refresh(); } });
+      repIn[j] = rp;
+      const tr = el("tr", { class: (st.reps ? "done" : "") + (st.w ? " warm" : "") },
+        el("td", {}, el("button", { class: "settype " + (st.w ? "st-W" : "st-A"), "aria-label": "Satz " + (j + 1) + ": " + (st.w ? "Aufwärmsatz" : "Arbeitssatz " + workNo) + ". Tippen zum Wechseln", onclick: () => { st.w = !st.w; persistSes(); renderSession(); } }, st.w ? "W" : String(workNo))),
+        el("td", {}, kg),
+        el("td", {}, rp),
+        hasRir && (!st.w || x.rirSets) ? el("td", {}, el("input", { id: id + "i", type: "number", inputmode: "decimal", min: "0", max: "10", step: "0.5", "aria-label": "RIR Satz " + (j + 1) + ", Ziel " + rirStr(x, j), value: st.rir == null ? "" : st.rir, placeholder: rirStr(x, j),
+          oninput: e => { st.rir = e.target.value; persistSes(); refresh(); } })) : hasRir ? el("td") : null);
+      tb.append(tr);
+    });
+    w.append(el("div", { class: "card" },
+      el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
+      x.info ? el("div", { class: "last", text: x.info }) : null,
+      last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? "Erster Test: Trag die Höhe jedes Versuchs in cm ein." : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
+      x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
+      cm ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
+      cm && bestCm(x.name) ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(bestCm(x.name).cm) + " cm (" + fdate(bestCm(x.name).at) + ")" }) : null,
+      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: cm ? "Versuch" : "Satz" }), el("th", { text: cm ? "Höhe (cm)" : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
+      hint,
+      cm ? null : el("div", { class: "row" }, el("button", { class: "small", onclick: () => { x.sets.push({ kg: "", reps: "", rir: "", w: false }); if (x.rirSets) x.rirSets.push(x.rirSets[x.rirSets.length - 1]); persistSes(); renderSession(); } }, "+ Satz"),
+        x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null)));
+    refresh();
+  });
+  w.append(el("label", { for: "se-note" }, "Notiz zum Training (optional)", el("textarea", { id: "se-note", rows: "2", maxlength: "500", oninput: e => { s.note = e.target.value; persistSes(); } }, s.note || "")));
+  const err = el("span", { class: "err" });
+  w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
+    el("button", { class: "ghost", onclick: () => { ui.screen = null; render(); } }, "Später weiter"), err, el("span", { class: "spacer" }),
+    el("button", { class: "primary", onclick: async () => {
+      const exercises = s.exercises.map(x => x.unit === "cm"
+        ? { name: x.name, target: x.target, unit: "cm", sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => ({ kg: null, reps: 1, cm: v })) }
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}) });
+      if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Sprung in cm ein."; return; }
+      const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: Date.now(), note: (s.note || "").trim(), exercises };
+      const ok = await write("log", () => S.db.doc(me() + "/logs/" + rid("l")).set(log));
+      if (!ok) return;
+      await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at });
+      lsSet("tt-session-" + S.uid, null); ui.ses = null; ui.screen = null; ui.tab = "train";
+      toast("Training gespeichert"); render(); window.scrollTo(0, 0);
+    } }, "Training speichern"))));
+  app.replaceChildren(w);
+}
+
+/* ---------- history ---------- */
+function volume(l) { return (l.exercises || []).reduce((a, x) => a + x.sets.reduce((b, s) => b + (s.w ? 0 : (s.kg || 0) * s.reps), 0), 0); }
+function renderHistory(w, logs, withTitle) {
+  if (withTitle) w.append(el("h2", { text: "Verlauf" }));
+  if (!logs.length) { w.append(el("p", { class: "muted", text: "Gespeicherte Trainings erscheinen hier mit allen Sätzen." })); return; }
+  const ul = el("ul", { class: "log num" });
+  for (const l of logs) {
+    const open = ui.openLog === l.id;
+    const sets = (l.exercises || []).reduce((a, x) => a + x.sets.length, 0);
+    const li = el("li", {}, el("button", { "aria-expanded": String(open), onclick: () => { ui.openLog = open ? null : l.id; render(); } },
+      el("span", { class: "muted", text: fdate(l.at) + " " + ftime(l.at) }),
+      el("span", {}, el("strong", { text: l.dayName }), el("span", { class: "muted", text: " · " + l.planName })),
+      el("span", { class: "muted small-t", text: sets + " Sätze" + (volume(l) ? " · " + kgfmt(volume(l)) : "") })));
+    if (open) li.append(el("div", { class: "logd" },
+      (l.exercises || []).filter(x => x.sets.length).map(x => el("div", {}, el("strong", { text: x.name + ": " }), x.sets.map(setTxt).join(" · ") + (x.unit === "cm" && x.sets.length ? " (Bestwert " + fmtNum(Math.max(...x.sets.map(q => q.cm))) + " cm)" : ""))),
+      l.end ? el("div", { class: "muted", text: "Dauer " + Math.round((l.end - l.at) / 60000) + " min" }) : null,
+      l.note ? el("div", { class: "muted", text: "Notiz: " + l.note }) : null));
+    ul.append(li);
+  }
+  w.append(ul);
+}
+
+/* ---------- coach: clients ---------- */
+function renderClients(w) {
+  if (!S.clientsLoaded) { w.append(el("p", { class: "muted", text: "Kunden werden geladen …" })); return; }
+  const list = [...S.clients].sort((a, b) => (b.lastAt || b.updated || 0) - (a.lastAt || a.updated || 0));
+  if (!list.length) {
+    w.append(el("div", { class: "empty" }, el("h2", { text: "Noch keine Kunden" }),
+      el("p", { text: "Schick deinen Kunden den Link zur App. Sobald sich jemand registriert und ein Profil anlegt, erscheint er hier mit Plan, Split und Trainingshäufigkeit." })));
+    return;
+  }
+  const ws = weekStart(Date.now());
+  const box = el("div", { class: "clients" });
+  for (const c of list) {
+    const a = c.active, wk = (c.sessions || []).filter(t => t >= ws).length;
+    box.append(el("button", { class: "card client", onclick: () => openClient(c) },
+      el("div", {}, el("div", { class: "nm", text: c.name || "Ohne Namen" }),
+        el("div", { class: "meta num" }, a ? el("span", {}, el("b", { text: isCycle(a) ? "⌀ " + fn(a.freq) + "×" : a.freq + "×" }), " / Woche") : el("span", { text: "Noch kein Plan" }), a ? el("span", { text: a.splitLabel }) : null, c.goal ? el("span", { text: c.goal }) : null,
+          el("span", { text: c.lastAt ? "zuletzt " + fdate(c.lastAt) : "noch kein Training" }))),
+      el("div", { class: "chips", style: "justify-content:flex-end" },
+        a ? (isCycle(a) && a.anchor ? (() => { const cp = cycleProgress(a, c.sessions || [], Date.now()); return el("span", { class: "chip " + (cp.done >= cp.target ? "ok" : ""), text: "Zyklus " + cp.done + "/" + cp.target + " · Tag " + (cp.idx + 1) + "/" + cp.C }); })()
+          : el("span", { class: "chip " + (wk >= targetOf(a) ? "ok" : ""), text: "Woche " + wk + "/" + (isCycle(a) ? "≈" : "") + targetOf(a) })) : null,
+        a && a.issues && a.issues.length ? el("span", { class: "chip warn", text: "Split-Hinweis" }) : null)));
+  }
+  w.append(el("p", { class: "muted small-t", text: list.length + " Kunde" + (list.length > 1 ? "n" : "") + " · sortiert nach letztem Training" }), box);
+}
+async function openClient(c) {
+  ui.client = { c, plans: null, logs: null }; ui.screen = "client"; ui.openLog = null; render(); window.scrollTo(0, 0);
+  try {
+    const [ps, ls] = await Promise.all([S.db.collection("clients/" + c.id + "/plans").get(), S.db.collection("clients/" + c.id + "/logs").orderBy("at", "desc").limit(200).get()]);
+    if (!ui.client || ui.client.c.id !== c.id) return;
+    ui.client.plans = ps.docs.map(d => ({ ...clone(d.data()), id: d.id }));
+    ui.client.logs = ls.docs.map(d => ({ ...clone(d.data()), id: d.id }));
+  } catch (e) { if (ui.client) ui.client.err = "Daten des Kunden konnten nicht geladen werden."; }
+  if (ui.screen === "client") render();
+}
+function renderClient(w) {
+  const cl = ui.client, c = S.clients.find(x => x.id === cl.c.id) || cl.c, a = c.active;
+  w.append(el("div", {}, el("button", { class: "small ghost", onclick: () => { ui.screen = null; ui.client = null; render(); } }, "← Alle Kunden")));
+  w.append(el("div", { class: "between" }, el("h2", { text: c.name || "Ohne Namen" }), el("span", { class: "muted", text: c.goal || "" })));
+  if (cl.err) w.append(el("div", { class: "note", text: cl.err }));
+  if (!cl.plans) { w.append(el("p", { class: "muted", text: "Wird geladen …" })); return; }
+  const ws = weekStart(Date.now()), W = 8, counts = Array(W).fill(0);
+  for (const l of cl.logs) { const k = Math.round((ws - weekStart(l.at)) / (7 * 864e5)); if (k >= 0 && k < W) counts[W - 1 - k]++; }
+  const target = a ? targetOf(a) : 0, max = Math.max(target, ...counts, 1);
+  w.append(el("div", { class: "card" },
+    el("div", { class: "between" }, el("span", { class: "eyebrow", text: "Einheiten pro Woche (letzte 8)" }), target ? el("span", { class: "muted small-t", text: "Ziel " + (isCycle(a) ? "≈" : "") + target + "×" }) : null),
+    el("div", { class: "weeks", role: "img", "aria-label": "Einheiten pro Woche: " + counts.join(", ") }, counts.map((n, i) => el("div", { class: "w" + (target && n < target && i < W - 1 ? " short" : "") },
+      el("span", { class: "num", text: String(n) }), el("i", { style: "height:" + (n / max * 46).toFixed(0) + "px" }), el("span", { text: i === W - 1 ? "jetzt" : "−" + (W - 1 - i) })))),
+    el("p", { class: "muted small-t", text: "Orange: Ziel nicht erreicht (aktuelle Woche ausgenommen)." })));
+  w.append(el("h2", { text: "Pläne" }));
+  if (!cl.plans.length) w.append(el("p", { class: "muted", text: "Noch kein Plan angelegt." }));
+  w.append(el("div", {}, el("button", { class: "small", onclick: () => openProgram(null, { id: c.id, name: c.name }) }, "+ Kraftblock für " + (c.name || "Kunden") + " erstellen")));
+  cl.plans.sort((x, y) => (y.updated || 0) - (x.updated || 0)).forEach(p => w.append(isProgram(p) ? programCard(p, a && a.planId === p.id, false, { id: c.id, name: c.name }) : planCard(p, a && a.planId === p.id, false)));
+  renderHistory(w, cl.logs, true);
+}
+
+/* ---------- coach: rules ---------- */
+function renderRulesView(w) {
+  const R = S.rules;
+  w.append(el("div", { class: "between" }, el("h2", { text: "Split-Regeln" }), el("button", { class: "primary", onclick: openRules }, "Regeln bearbeiten")));
+  w.append(el("p", { class: "muted", text: "Nach diesen Regeln schlägt die App deinen Kunden beim Belegen der Tage passende Einheiten vor und prüft den fertigen Plan." }));
+  w.append(el("div", { class: "card" },
+    el("div", { class: "meta" },
+      el("span", {}, "Mindestens ", el("b", { text: fn(R.minFreq) + "×" }), " pro Woche je Pflicht-Muskelgruppe"),
+      el("span", {}, "Pause je Muskelgruppe: ", el("b", { text: restDaysOf(R) ? restDaysOf(R) + " Tage (" + hoursTxt(restDaysOf(R)) + ")" : "keine Vorgabe" })),
+      el("span", {}, "Ziel-RIR eigene Pläne: ", el("b", { text: (R.rirMin === R.rirMax ? R.rirMin : R.rirMin + "–" + R.rirMax) + "" })),
+      el("span", {}, "Body-Part-Split: ", el("b", { text: broMinOf(R) ? "ab " + broMinOf(R) + "× pro Woche" : "aus" }), broMinOf(R) ? ", dann reicht 1× pro Woche je Muskel" : ""),
+      el("span", {}, "Mitbelastet: optimal ", el("b", { text: secRestOf(R) ? hoursTxt(secRestOf(R)) : "keine Vorgabe" }), secRestOf(R) ? ", 24 h bei gemäßigter Belastung ok" : ""),
+      el("span", {}, "höchstens ", el("b", { text: String(R.maxDays) }), " Einheiten pro Woche"),
+      el("span", {}, "Rhythmus: höchstens ", el("b", { text: R.maxStreak ? String(R.maxStreak) : "–" }), " Trainingstage am Stück")),
+    el("div", { class: "chips" }, R.required.map(m => el("span", { class: "chip ok", text: m }))),
+    el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: "Einheiten" }), el("th", { text: "Bevorzugte Einheiten" }))),
+      el("tbody", {}, [1, 2, 3, 4, 5, 6, 7].map(n => el("tr", {}, el("td", { text: n + "×" }), el("td", { text: (TEMPLATES[R.recommended[n]] || {}).label || "–" }))))),
+    R.sourceNote ? el("p", { class: "small-t muted", text: "Begründung für Kunden: " + R.sourceNote }) : null));
+  if (!S.rules.updated) w.append(el("p", { class: "muted small-t", text: "Das sind die Standardregeln. Speichere sie einmal, wenn du sie anpasst." }));
+}
+function openRules() { ui.rulesDraft = clone(S.rules); ui.screen = "rules"; renderRulesForm(); window.scrollTo(0, 0); }
+function renderRulesForm() {
+  const d = ui.rulesDraft;
+  const w = el("div", { class: "wrap" });
+  w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: "Trainer" }), el("h1", { text: "Split-Regeln" }))));
+  w.append(el("div", { class: "card" }, el("div", { class: "grid2" },
+    el("label", { for: "ru-min" }, "Mindestfrequenz je Muskelgruppe (× pro Woche)", el("input", { id: "ru-min", type: "number", min: "1", max: "4", step: "0.25", value: String(d.minFreq), oninput: e => d.minFreq = Math.max(1, parseFloat(e.target.value) || 1) })),
+    el("label", { for: "ru-max" }, "Höchstens Einheiten pro Woche", el("input", { id: "ru-max", type: "number", min: "1", max: "7", value: String(d.maxDays), oninput: e => d.maxDays = Math.min(7, Math.max(1, parseInt(e.target.value, 10) || 6)) })),
+    el("label", { for: "ru-streak" }, "Versetzter Rhythmus: max. Trainingstage am Stück (0 = keine Prüfung)", el("input", { id: "ru-streak", type: "number", min: "0", max: "14", value: String(d.maxStreak || 0), oninput: e => d.maxStreak = Math.max(0, parseInt(e.target.value, 10) || 0) }))),
+    el("label", { for: "ru-rest" }, "Pausetage je Muskelgruppe nach dem Training (2 = frühestens nach 72 h wieder, 0 = keine Prüfung)", el("input", { id: "ru-rest", type: "number", min: "0", max: "3", value: String(restDaysOf(d)), oninput: e => { d.minRest = Math.min(3, Math.max(0, parseInt(e.target.value, 10) || 0)); delete d.noBackToBack; } })),
+    el("div", { class: "grid2" },
+      el("label", { for: "ru-rirmin" }, "Ziel-RIR für eigene Pläne: von", el("input", { id: "ru-rirmin", type: "number", min: "0", max: "6", value: String(d.rirMin != null ? d.rirMin : 1), oninput: e => { d.rirMin = Math.min(6, Math.max(0, parseInt(e.target.value, 10) || 0)); } })),
+      el("label", { for: "ru-rirmax" }, "bis", el("input", { id: "ru-rirmax", type: "number", min: "0", max: "6", value: String(d.rirMax != null ? d.rirMax : 3), oninput: e => { d.rirMax = Math.min(6, Math.max(0, parseInt(e.target.value, 10) || 0)); } }))),
+    el("label", { for: "ru-bro" }, "Body-Part-Split (nur Fokustage wie Brust, Rücken, Arme, Beine, Core): ab wie vielen Einheiten pro Woche reicht 1× je Muskel? (0 = nie)", el("input", { id: "ru-bro", type: "number", min: "0", max: "7", value: String(broMinOf(d)), oninput: e => { d.broMin = Math.min(7, Math.max(0, parseInt(e.target.value, 10) || 0)); } })),
+    el("label", { for: "ru-sec" }, "Mitbelastete Muskeln: optimale Pausetage (1 = 48 h; kürzer bleibt erlaubt, mit Hinweis; 0 = keine Prüfung)", el("input", { id: "ru-sec", type: "number", min: "0", max: "3", value: String(secRestOf(d)), oninput: e => { d.secRest = Math.min(3, Math.max(0, parseInt(e.target.value, 10) || 0)); } })),
+    el("p", { class: "muted small-t", text: "Die Pausetage gelten für hauptsächlich belastete Muskeln. Nur mitbelastet sind: Arme bei Oberkörper, Push und Pull; Arme, Waden und Bauch bei Ganzkörper; Waden und Bauch bei Unter­körper und Beine." }),
+    el("span", { class: "eyebrow", text: "Pflicht-Muskelgruppen" }),
+    el("div", { class: "mchips" }, MUSCLES.map(m => el("button", { class: "toggle", "aria-pressed": String(d.required.includes(m)), onclick: e => {
+      d.required = d.required.includes(m) ? d.required.filter(x => x !== m) : [...d.required, m]; e.currentTarget.setAttribute("aria-pressed", String(d.required.includes(m)));
+    } }, m)))));
+  w.append(el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Bevorzugte Einheiten je Trainingshäufigkeit" }),
+    el("p", { class: "muted small-t", text: "Bei mehreren passenden Möglichkeiten werden diese Einheiten zuerst vorgeschlagen." }),
+    el("div", { class: "grid2" }, [1, 2, 3, 4, 5, 6, 7].map(n => el("label", { for: "ru-r" + n }, n + "× pro Woche",
+      el("select", { id: "ru-r" + n, onchange: e => d.recommended[n] = e.target.value }, Object.entries(TEMPLATES).map(([k, t]) => el("option", { value: k, selected: d.recommended[n] === k ? true : null }, t.label))))))));
+  w.append(el("label", { for: "ru-src" }, "Begründung / Quelle (sehen deine Kunden)", el("textarea", { id: "ru-src", rows: "3", maxlength: "600", oninput: e => d.sourceNote = e.target.value }, d.sourceNote || "")));
+  w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
+    el("button", { class: "ghost", onclick: () => { ui.screen = null; render(); } }, "Abbrechen"),
+    el("button", { class: "ghost", onclick: () => { ui.rulesDraft = clone(DEFAULT_RULES); renderRulesForm(); } }, "Standard"),
+    el("span", { class: "spacer" }),
+    el("button", { class: "primary", onclick: async () => {
+      if (!d.required.length) { toast("Wähle mindestens eine Pflicht-Muskelgruppe."); return; }
+      if (d.rirMin > d.rirMax) { const t = d.rirMin; d.rirMin = d.rirMax; d.rirMax = t; }
+      const body = { ...d, updated: Date.now() };
+      const ok = await write("rules", () => S.db.doc("config/rules").set(body));
+      if (ok) { S.rules = body; toast("Regeln gespeichert"); ui.screen = null; render(); }
+    } }, "Regeln speichern"))));
+  app.replaceChildren(w);
+}
+
+render();
+init();
+};
+
+</script>
+<script>
+/* Trainings-Tracker: Anmeldung (E-Mail + Passwort, Selbstregistrierung) und Datenzugriff über Supabase.
+   Stellt der App dieselbe Schnittstelle bereit wie vorher im Claude-Artifact (window.claude.use("db" | "user")). */
+(() => {
+  "use strict";
+  const cfg = window.APP_CONFIG || {};
+  const box = document.getElementById("authbox"), appEl = document.getElementById("app");
+  const h = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c)); return e; };
+
+  if (!cfg.supabaseUrl || /DEIN|XXXX/.test(cfg.supabaseUrl) || !window.supabase) {
+    appEl.hidden = true;
+    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "Trainings-Tracker" }), h("p", { class: "muted", text: "Die App ist noch nicht mit der Datenbank verbunden. Trag in config.js die Supabase-URL und den anon key ein (siehe README)." })));
+    return;
+  }
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
+  /* ---------- Datenzugriff mit der Schnittstelle der App ---------- */
+  function makeDb() {
+    const listeners = new Set();
+    const refreshAll = () => listeners.forEach(f => f());
+    const snapDoc = (path, row) => ({ id: path.split("/").pop(), exists: !!row, data: () => (row ? row.data : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
+    const fail = e => { const err = { code: e && (e.code === "42501" || e.code === "22023" || e.code === "PGRST301") ? "invalid_argument" : "unavailable", message: (e && e.message) || "Fehler" }; return err; };
+    const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+    const merge = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
+    async function getDoc(path) { const { data, error } = await sb.from("docs").select("path,data").eq("path", path).maybeSingle(); if (error) throw fail(error); return snapDoc(path, data); }
+    async function query(path, ord, lim) {
+      const { data, error } = await sb.from("docs").select("path,data").eq("parent", path);
+      if (error) throw fail(error);
+      let rows = data || [];
+      if (ord) rows.sort((a, b) => { const x = a.data[ord.f], y = b.data[ord.f]; const c = x == null ? 1 : y == null ? -1 : x < y ? -1 : x > y ? 1 : 0; return ord.dir === "desc" ? -c : c; });
+      if (lim) rows = rows.slice(0, lim);
+      const docs = rows.map(r => snapDoc(r.path, r));
+      return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => [] };
+    }
+    function watch(run, next, error) {
+      let alive = true;
+      const tick = () => run().then(v => { if (alive) next(v); }, e => { if (alive && error) error(e); });
+      listeners.add(tick); tick();
+      return () => { alive = false; listeners.delete(tick); };
+    }
+    setInterval(() => { if (!document.hidden) refreshAll(); }, 20000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAll(); });
+    const docRef = path => ({
+      id: path.split("/").pop(), path,
+      get: () => getDoc(path),
+      set: async d => { const { error } = await sb.from("docs").upsert({ path, data: d }); if (error) throw fail(error); refreshAll(); },
+      update: async d => { const cur = await getDoc(path); if (!cur.exists) throw { code: "invalid_argument", message: "Dokument fehlt" }; const { error } = await sb.from("docs").update({ data: merge(cur.data(), d) }).eq("path", path); if (error) throw fail(error); refreshAll(); },
+      delete: async () => { const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw fail(error); refreshAll(); },
+      onSnapshot: (next, error) => watch(() => getDoc(path), next, error),
+      collection: c => colRef(path + "/" + c)
+    });
+    const colRef = (path, ord, lim) => ({
+      path,
+      orderBy: (f, dir) => colRef(path, { f, dir: dir || "asc" }, lim),
+      limit: n => colRef(path, ord, n),
+      get: () => query(path, ord, lim),
+      onSnapshot: (next, error) => watch(() => query(path, ord, lim), next, error),
+      doc: id => docRef(path + "/" + (id || crypto.randomUUID())),
+      add: async d => { const r = docRef(path + "/" + crypto.randomUUID()); await r.set(d); return r; }
+    });
+    return { doc: docRef, collection: p => colRef(p) };
+  }
+
+  /* ---------- Anmeldung ---------- */
+  let started = false;
+  async function start(session) {
+    if (started) return; started = true;
+    const user = session.user;
+    const { data: co } = await sb.from("coaches").select("user_id").eq("user_id", user.id).maybeSingle();
+    const coach = !!co, db = makeDb();
+    const userApi = { id: async () => user.id, isOwner: async () => coach, canEdit: async () => coach, can: async () => null, me: async () => ({ id: user.id, name: "", email: user.email, isOwner: coach, canEdit: coach, avatarUrl: "", color: "" }) };
+    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : null };
+    box.replaceChildren(h("div", { class: "userbar" }, h("span", { text: user.email + (coach ? " · Trainer" : "") }), h("button", { class: "small ghost", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Abmelden")));
+    appEl.hidden = false;
+    window.startApp();
+  }
+
+  function authForm(mode, msg) {
+    appEl.hidden = true;
+    const st = { email: "", pw: "", pw2: "" };
+    const err = h("p", { class: "err", role: "alert" }), info = h("p", { class: "ok", role: "status" }, msg || "");
+    const field = (id, label, type, key, ac) => h("label", { for: id }, label, h("input", { id, type, autocomplete: ac, required: true, oninput: e => st[key] = e.target.value }));
+    const busy = (btn, on) => { btn.disabled = on; };
+    const tabs = h("div", { class: "seg wide2", role: "tablist" },
+      h("button", { class: "toggle", "aria-pressed": String(mode === "login"), onclick: () => authForm("login") }, "Anmelden"),
+      h("button", { class: "toggle", "aria-pressed": String(mode === "register"), onclick: () => authForm("register") }, "Registrieren"));
+    let form;
+    if (mode === "reset-new") {
+      const btn = h("button", { class: "primary", type: "submit" }, "Passwort speichern");
+      form = h("form", { class: "stack", onsubmit: async e => { e.preventDefault(); err.textContent = ""; if (st.pw.length < 8) { err.textContent = "Mindestens 8 Zeichen."; return; } if (st.pw !== st.pw2) { err.textContent = "Die Passwörter stimmen nicht überein."; return; } busy(btn, true); const { error } = await sb.auth.updateUser({ password: st.pw }); busy(btn, false); if (error) { err.textContent = "Speichern fehlgeschlagen: " + error.message; return; } const { data } = await sb.auth.getSession(); if (data.session) start(data.session); } },
+        h("h2", { text: "Neues Passwort festlegen" }), field("au-pw", "Neues Passwort (mind. 8 Zeichen)", "password", "pw", "new-password"), field("au-pw2", "Passwort wiederholen", "password", "pw2", "new-password"), btn, err);
+    } else if (mode === "forgot") {
+      const btn = h("button", { class: "primary", type: "submit" }, "Link zum Zurücksetzen senden");
+      form = h("form", { class: "stack", onsubmit: async e => { e.preventDefault(); err.textContent = ""; busy(btn, true); const { error } = await sb.auth.resetPasswordForEmail(st.email.trim(), { redirectTo: location.origin + location.pathname }); busy(btn, false); if (error) { err.textContent = "Das hat nicht geklappt: " + error.message; return; } info.textContent = "Wenn ein Konto mit dieser E-Mail existiert, ist ein Link unterwegs. Öffne ihn auf diesem Gerät."; } },
+        h("h2", { text: "Passwort vergessen" }), field("au-email", "E-Mail", "email", "email", "email"), btn, h("button", { class: "small ghost", type: "button", onclick: () => authForm("login") }, "Zurück zur Anmeldung"), err, info);
+    } else {
+      const reg = mode === "register";
+      const btn = h("button", { class: "primary", type: "submit" }, reg ? "Konto erstellen" : "Anmelden");
+      form = h("form", { class: "stack", onsubmit: async e => {
+        e.preventDefault(); err.textContent = ""; info.textContent = "";
+        const email = st.email.trim();
+        if (reg) {
+          if (st.pw.length < 8) { err.textContent = "Das Passwort braucht mindestens 8 Zeichen."; return; }
+          if (st.pw !== st.pw2) { err.textContent = "Die Passwörter stimmen nicht überein."; return; }
+          busy(btn, true);
+          const { data, error } = await sb.auth.signUp({ email, password: st.pw, options: { emailRedirectTo: location.origin + location.pathname } });
+          busy(btn, false);
+          if (error) { err.textContent = /registered|exists/i.test(error.message) ? "Mit dieser E-Mail gibt es schon ein Konto. Melde dich an." : "Registrierung fehlgeschlagen: " + error.message; return; }
+          if (data.session) start(data.session); else authForm("login", "Fast geschafft: Wir haben dir eine E-Mail geschickt. Bestätige deine Adresse über den Link und melde dich dann an.");
+        } else {
+          busy(btn, true);
+          const { data, error } = await sb.auth.signInWithPassword({ email, password: st.pw });
+          busy(btn, false);
+          if (error) { err.textContent = /confirm/i.test(error.message) ? "Bitte bestätige zuerst deine E-Mail-Adresse über den Link in der Mail." : "E-Mail oder Passwort stimmt nicht."; return; }
+          start(data.session);
+        }
+      } },
+        field("au-email", "E-Mail", "email", "email", "email"),
+        field("au-pw", reg ? "Passwort (mind. 8 Zeichen)" : "Passwort", "password", "pw", reg ? "new-password" : "current-password"),
+        reg ? field("au-pw2", "Passwort wiederholen", "password", "pw2", "new-password") : null,
+        btn, err, info,
+        reg ? h("p", { class: "small-t muted", text: "Mit der Registrierung werden deine Trainingsdaten gespeichert und sind für deinen Trainer sichtbar." }) : h("button", { class: "small ghost", type: "button", onclick: () => authForm("forgot") }, "Passwort vergessen?"));
+    }
+    box.replaceChildren(h("div", { class: "authcard" }, h("h1", { text: "Trainings-Tracker" }), mode === "login" || mode === "register" ? tabs : null, form));
+    const first = box.querySelector("input"); if (first) first.focus();
+  }
+
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === "PASSWORD_RECOVERY") { started = false; authForm("reset-new"); return; }
+    if (ev === "SIGNED_IN" && session && !started && !/type=recovery/.test(location.hash)) start(session);
+  });
+  sb.auth.getSession().then(({ data }) => { if (data.session && !/type=recovery/.test(location.hash)) start(data.session); else if (!started && !/type=recovery/.test(location.hash)) authForm("login"); });
+})();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
