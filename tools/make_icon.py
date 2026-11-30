@@ -30,6 +30,34 @@ def text_path(font_file, text, size, cx, baseline, tracking=0):
     return "".join(out)
 
 
+def arc_path(font_file, text, size, radius, bottom=False, tracking=0):
+    """Glyphen entlang eines Kreises um die Bildmitte. Oben: Grundlinie innen, Buchstaben zeigen nach außen.
+    Unten: Grundlinie außen, Buchstaben zeigen zur Mitte, Lesen von links nach rechts."""
+    import math
+    f = TTFont(font_file)
+    gs, cmap, upm = f.getGlyphSet(), f.getBestCmap(), f["head"].unitsPerEm
+    hmtx = f["hmtx"]
+    sc = size / upm
+    names = [cmap[ord(ch)] for ch in text]
+    adv = [hmtx[n][0] * sc for n in names]
+    total = sum(adv) + tracking * (len(names) - 1)
+    pos, out = -total / 2, []
+    for n, w in zip(names, adv):
+        mid = pos + w / 2
+        ang = math.degrees(mid / radius)
+        pen = SVGPathPen(gs)
+        gs[n].draw(pen)
+        d = pen.getCommands()
+        if d:
+            if bottom:
+                t = f"translate(256 256) rotate({-ang:.3f}) translate({-w/2:.2f} {radius}) scale({sc:.5f} {-sc:.5f})"
+            else:
+                t = f"translate(256 256) rotate({ang:.3f}) translate({-w/2:.2f} {-radius}) scale({sc:.5f} {-sc:.5f})"
+            out.append(f'<path transform="{t}" d="{d}"/>')
+        pos += w + tracking
+    return "".join(out)
+
+
 c = 256
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <rect width="512" height="512" fill="{BG}"/>
@@ -39,7 +67,7 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="5
 <circle cx="{c}" cy="{c}" r="62" fill="{HUB}" stroke="{RIM}" stroke-width="3"/>
 <circle cx="{c}" cy="{c}" r="44" fill="none" stroke="{RIM}" stroke-width="3"/>
 <circle cx="{c}" cy="{c}" r="26" fill="{BG}"/>
-<g fill="{GREEN}">{text_path(FONT, "JV", 96, c, 178, tracking=18)}{text_path(FONT2, "Coaching", 44, c, 362)}</g>
+<g fill="{GREEN}">{arc_path(FONT, "JV", 80, 98, tracking=-10)}{arc_path(FONT2, "Coaching", 42, 150, bottom=True, tracking=2)}</g>
 </svg>
 '''
 pathlib.Path(__file__).resolve().parent.parent.joinpath("public/icon.svg").write_text(svg)
