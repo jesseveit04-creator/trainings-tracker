@@ -1935,10 +1935,10 @@ const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(
 const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
 const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
 const rirSummary = x => { if (!x.rirSets) return x.rir; const out = []; x.rirSets.forEach((t, j) => { const l = out[out.length - 1]; if (l && l.t === t) l.to = j; else out.push({ t, from: j, to: j }); }); return out.map(o => "S" + (o.from + 1) + (o.to > o.from ? "–" + (o.to + 1) : "") + ": " + o.t).join(", "); };
-/* 5 % Last pro RIR Abweichung, gerundet auf 2,5 kg (unter 20 kg auf 1 kg); beim Reduzieren wird abgerundet, damit es mindestens 5 % pro RIR sind */
-const RIR_PCT = 0.05;
+/* 5 % weniger bzw. 2,5 % mehr Last pro RIR Abweichung, gerundet auf 2,5 kg (unter 20 kg auf 1 kg); beim Reduzieren wird abgerundet, damit es mindestens 5 % pro RIR sind */
+const RIR_DOWN = 0.05, RIR_UP = 0.025;
 function rirScale(kg, dev) {
-  const step = kg >= 20 ? 2.5 : 1, raw = kg * Math.max(0.7, Math.min(1.25, 1 + RIR_PCT * dev));
+  const step = kg >= 20 ? 2.5 : 1, raw = kg * Math.max(0.7, Math.min(1.25, 1 + (dev < 0 ? RIR_DOWN : RIR_UP) * dev));
   let r = dev < 0 ? Math.floor(raw / step + 1e-9) * step : Math.round(raw / step) * step;
   if (dev < 0 && r >= kg) r = kg - step; if (dev > 0 && r <= kg) r = kg + step;
   return Math.max(0, r);
