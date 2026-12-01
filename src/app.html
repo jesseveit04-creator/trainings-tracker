@@ -1909,15 +1909,20 @@ const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)
 const rirSummary = x => { if (!x.rirSets) return x.rir; const out = []; x.rirSets.forEach((t, j) => { const l = out[out.length - 1]; if (l && l.t === t) l.to = j; else out.push({ t, from: j, to: j }); }); return out.map(o => "S" + (o.from + 1) + (o.to > o.from ? "–" + (o.to + 1) : "") + ": " + o.t).join(", "); };
 /* 5 % weniger bzw. 2,5 % mehr Last pro RIR Abweichung, gerundet auf 2,5 kg (unter 20 kg auf 1 kg); beim Reduzieren wird abgerundet, damit es mindestens 5 % pro RIR sind */
 const RIR_DOWN = 0.05, RIR_UP = 0.025;
-function rirScale(kg, dev) {
-  const step = kg >= 20 ? 2.5 : 1, raw = kg * Math.max(0.7, Math.min(1.25, 1 + (dev < 0 ? RIR_DOWN : RIR_UP) * dev));
+/* bodyweight lifts (pull-ups, dips): kg = added weight, the percentage applies to body weight + added weight */
+const isBW = name => /klimmz|chin-?up|pull-?up|dips|muscle-?up/i.test(name || "");
+const bodyW = () => (S.profile && +S.profile.bodyweight) || 0;
+const bwOf = x => isBW(x.name) ? bodyW() : 0;
+function rirScale(kg, dev, bw) {
+  bw = bw || 0;
+  const tot = kg + bw, step = tot >= 20 ? 2.5 : 1, raw = tot * Math.max(0.7, Math.min(1.25, 1 + (dev < 0 ? RIR_DOWN : RIR_UP) * dev)) - bw;
   let r = dev < 0 ? Math.floor(raw / step + 1e-9) * step : Math.round(raw / step) * step;
   if (dev < 0 && r >= kg) r = kg - step; if (dev > 0 && r <= kg) r = kg + step;
   return Math.max(0, r);
 }
-function adjustKg(kg, rir, tgt) {
+function adjustKg(kg, rir, tgt, bw) {
   const [lo, hi] = tgt; if (rir >= lo && rir <= hi) return kg;
-  return rirScale(kg, rir - (lo + hi) / 2);
+  return rirScale(kg, rir - (lo + hi) / 2, bw);
 }
 function lastNFor(name, n) {
   const k = name.toLowerCase(), out = [];
@@ -1957,7 +1962,7 @@ function nextSug(x) {
   if (!ws.length) return null;
   let dev = 0; ws.forEach(({ q, j }) => { const [lo, hi] = rng(rirStr(x, j)); dev += q.rir < lo ? q.rir - lo : q.rir > hi ? q.rir - hi : 0; }); dev /= ws.length;
   const ref = ws[0].q.kg; let kg = ref;
-  if (Math.abs(dev) >= 0.5) kg = rirScale(ref, dev);
+  if (Math.abs(dev) >= 0.5) kg = rirScale(ref, dev, bwOf(x));
   const d = Math.round(Math.abs(dev) * 10) / 10;
   return { kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg im 1. Arbeitssatz. " + (Math.abs(dev) < 0.5 ? "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) lag die RIR im Ziel: Gewicht halten." : "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) im Schnitt " + fmtNum(d) + " RIR " + (dev > 0 ? "mehr" : "weniger") + " als Ziel, deshalb " + (dev > 0 ? "mehr" : "weniger") + " Gewicht.") };
 }
@@ -2006,7 +2011,7 @@ function renderSession() {
         const st = x.sets[j]; let sug = n === 0 && x.sug ? x.sug.kg : null, why = "";
         if (n > 0) {
           const pj = work[n - 1], pv = x.sets[pj], pk = eff(pv), pr = numOf(pv.rir);
-          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")"; }
+          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t), bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")" + (bwOf(x) ? "; gerechnet mit " + fmtNum(bwOf(x)) + " kg Körpergewicht + Zusatz" : "") + (bwOf(x) && sug === 0 && pk + bwOf(x) > 0 && pr < rng(t)[0] - 1 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
           else if (pk != null) sug = pk;
         }
         st.sug = sug;
@@ -2049,6 +2054,10 @@ function renderSession() {
           el("datalist", { id: "alts-" + x.cat }, (LIFT_ALTS[x.cat] || []).map(n => el("option", { value: n }))))
         : el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
       x.info ? el("div", { class: "last", text: x.info }) : null,
+      isBW(x.name) && hasRir ? el("label", { class: "row", style: "align-items:center;gap:8px", for: "se-" + i + "-bw" }, el("span", { class: "small-t muted", text: "Körpergewicht (kg)" }),
+        el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
+          onchange: e => { const v = numOf(e.target.value); if (v > 0) writeProfile({ bodyweight: v }).then(() => renderSession()); } }),
+        el("span", { class: "small-t muted", text: "kg-Feld = Zusatzgewicht. Die RIR-Anpassung rechnet mit Körpergewicht + Zusatz." })) : null,
       last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12)." : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
