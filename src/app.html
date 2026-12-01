@@ -1907,13 +1907,17 @@ const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(
 const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
 const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
 const rirSummary = x => { if (!x.rirSets) return x.rir; const out = []; x.rirSets.forEach((t, j) => { const l = out[out.length - 1]; if (l && l.t === t) l.to = j; else out.push({ t, from: j, to: j }); }); return out.map(o => "S" + (o.from + 1) + (o.to > o.from ? "–" + (o.to + 1) : "") + ": " + o.t).join(", "); };
-/* ≈ 2,5 % Last pro RIR Abweichung vom Zielbereich, gerundet auf 2,5 kg (unter 20 kg auf 1 kg) */
+/* 5 % Last pro RIR Abweichung, gerundet auf 2,5 kg (unter 20 kg auf 1 kg); beim Reduzieren wird abgerundet, damit es mindestens 5 % pro RIR sind */
+const RIR_PCT = 0.05;
+function rirScale(kg, dev) {
+  const step = kg >= 20 ? 2.5 : 1, raw = kg * Math.max(0.7, Math.min(1.25, 1 + RIR_PCT * dev));
+  let r = dev < 0 ? Math.floor(raw / step + 1e-9) * step : Math.round(raw / step) * step;
+  if (dev < 0 && r >= kg) r = kg - step; if (dev > 0 && r <= kg) r = kg + step;
+  return Math.max(0, r);
+}
 function adjustKg(kg, rir, tgt) {
   const [lo, hi] = tgt; if (rir >= lo && rir <= hi) return kg;
-  const step = kg >= 20 ? 2.5 : 1, f = Math.max(0.85, Math.min(1.12, 1 + 0.025 * (rir - (lo + hi) / 2)));
-  let r = Math.round(kg * f / step) * step;
-  if (rir < lo && r >= kg) r = kg - step; if (rir > hi && r <= kg) r = kg + step;
-  return Math.max(0, r);
+  return rirScale(kg, rir - (lo + hi) / 2);
 }
 function lastNFor(name, n) {
   const k = name.toLowerCase(), out = [];
@@ -1953,7 +1957,7 @@ function nextSug(x) {
   if (!ws.length) return null;
   let dev = 0; ws.forEach(({ q, j }) => { const [lo, hi] = rng(rirStr(x, j)); dev += q.rir < lo ? q.rir - lo : q.rir > hi ? q.rir - hi : 0; }); dev /= ws.length;
   const ref = ws[0].q.kg; let kg = ref;
-  if (Math.abs(dev) >= 0.5) { const step = ref >= 20 ? 2.5 : 1; kg = Math.round(ref * Math.max(0.85, Math.min(1.12, 1 + 0.025 * dev)) / step) * step; if (dev < 0 && kg >= ref) kg = ref - step; if (dev > 0 && kg <= ref) kg = ref + step; }
+  if (Math.abs(dev) >= 0.5) kg = rirScale(ref, dev);
   const d = Math.round(Math.abs(dev) * 10) / 10;
   return { kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg im 1. Arbeitssatz. " + (Math.abs(dev) < 0.5 ? "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) lag die RIR im Ziel: Gewicht halten." : "Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) im Schnitt " + fmtNum(d) + " RIR " + (dev > 0 ? "mehr" : "weniger") + " als Ziel, deshalb " + (dev > 0 ? "mehr" : "weniger") + " Gewicht.") };
 }
