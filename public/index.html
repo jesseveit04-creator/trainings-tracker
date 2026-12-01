@@ -1617,7 +1617,7 @@ const isMC = x => /^Motor Control/.test(x.name), isDE = x => /^Dekompression/.te
 const withDeco = ex => ex.some(isDE) ? ex : [...ex, DECO()];
 function compactWeek(wk, c, i) {
   const S = wk.sessions; let out = null, extra = "";
-  if (S.length <= 3 || wk.len === 8) return wk;
+  if (S.length <= 3 || wk.len === 8 || (wk.block === "hyp" && hypCustom(c))) return wk;
   if (wk.block === "hyp") { out = [S[0], S[1 + (i % 2) * 2], S[2]]; extra = "Der Oberkörpertag wechselt wöchentlich zwischen Variante 1 und 2."; }
   else if (wk.block === "norw") {
     const ex = d => S[d].ex, sc = c.scope;
@@ -1655,6 +1655,52 @@ function hypCycle8(c, i, n) {
   return { ...b, len: 8, note: b.note + " 6 Einheiten in 8 Tagen (3 Tage Training, 1 Tag Pause, 3 Tage Training, 1 Tag Pause); die Einheiten laufen der Reihe nach durch.",
     sessions: D8.map((d, k) => ({ ...S[(i * 6 + k) % S.length], wd: d })) };
 }
+/* hypertrophy with free frequency, split and training days (like the own plans) */
+const HYP_FREQS = [["2", "2× pro Woche"], ["3", "3× pro Woche"], ["4", "4× pro Woche"], ["5", "5× pro Woche"], ["6", "6× pro Woche"], ["6in8", "6× in 8 Tagen"]];
+const HYP_SPLITS = { gk: { label: "Ganzkörper", sub: "jede Einheit Beine + Oberkörper", freqs: ["2", "3"] },
+  okuk: { label: "Oberkörper / Unterkörper", sub: "im Wechsel, je 2 Varianten", freqs: ["2", "3", "4", "5", "6", "6in8"] },
+  ppl: { label: "Push / Pull / Beine", sub: "der Reihe nach", freqs: ["3", "4", "5", "6", "6in8"] } };
+const HYP_DAYS = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+const hypCustom = c => c.hypFreq && c.hypFreq !== "week" && !!c.hypSplit;
+const hypSplitOk = c => HYP_SPLITS[c.hypSplit] && HYP_SPLITS[c.hypSplit].freqs.includes(c.hypFreq);
+function hypPools(c, i, n) {
+  const S = hypWeek(c, i, n).sessions, L = [S[0], S[2]], U = [S[1], S[3]];
+  const sesn = (name, ex) => ({ name, ex: [MC(), ...ex] });
+  let P, Q, LG;
+  if (c.hyp === "gvt") {
+    const g = (nm, o) => PX(nm, 10, "10", Object.assign({ tempo: "4010", rest: "90 s", note: "A1/A2 im Wechsel; Gewicht nach RIR steuern, die App rechnet jeden nächsten Satz vor" }, o || {}));
+    P = [sesn("Push", [g("A1 Bankdrücken", { pct: "60", lift: "bp" }), g("A2 Schulterdrücken stehend")])];
+    Q = [sesn("Pull", [g("A1 Klimmzüge"), g("A2 Pendlay Row", { note: "jede Wdh. vom Boden; A1/A2 im Wechsel, Gewicht nach RIR steuern" })])];
+    LG = [sesn("Beine", [g("A1 Rumänisches Kreuzheben", { pct: "45–50", lift: "dl" }), g("A2 Frontkniebeuge"), DECO()])];
+  } else if (c.hyp === "anaconda") {
+    const tab = S[1].ex.find(x => /^Tabata/.test(x.name));
+    const an = (nm, o) => PX(nm, 10, "10", Object.assign({ rest: "75 s", note: "Sätze 1–6 gleiches Gewicht (≈ 20RM bzw. 60 % 1RM), Sätze 7–10 steigern" }, o || {}));
+    P = [sesn("Push", [an("Flachbankdrücken", { lift: "bp", pct: "60" }), an("Schulterdrücken stehend"), tab])];
+    Q = [sesn("Pull", [an("Klimmzüge"), an("Pendlay Row"), tab])];
+    LG = L.map((x, k) => ({ ...x, name: "Beine & Hüftstreckung " + (k + 1) }));
+  } else if (c.hyp === "prefatigue") {
+    P = [S[1]]; Q = [S[3]]; LG = L;
+  } else {
+    const part = (x, re, nm) => ({ name: nm, ex: [MC(), ...x.ex.filter(e => re.test(e.name)).map(e => ({ ...e, name: e.name.replace(/^([A-C])[12] /, "$1 ") }))] });
+    P = U.map((x, k) => part(x, /^[A-C]1 /, "Push langsam " + (k + 1)));
+    Q = U.map((x, k) => part(x, /^[A-C]2 /, "Pull langsam " + (k + 1)));
+    LG = L;
+  }
+  const main = (x, pre) => x.ex.filter(e => /^A\d? /.test(e.name)).map(e => ({ ...e, name: e.name.replace(/^A/, pre) }));
+  const G = [0, 1].map(k => ({ name: "Ganzkörper " + (k + 1), ex: [MC(), ...main(L[k], "A"), ...main(U[k], "B"), DECO()] }));
+  return { L, U, P, Q, LG, G };
+}
+function hypWeekCustom(c, i, n) {
+  const b = hypWeek(c, i, n), pools = hypPools(c, i, n), c8 = c.hypFreq === "6in8";
+  const days = c8 ? D8 : (Array.isArray(c.hypDays) && c.hypDays.length === +c.hypFreq ? c.hypDays.slice().sort((a, b2) => a - b2) : HYP_DAYS[c.hypFreq]);
+  const seq = { gk: ["G"], okuk: ["L", "U"], ppl: ["P", "Q", "LG"] }[c.hypSplit];
+  const sessions = days.map((d, k) => {
+    const g = i * days.length + k, t = seq[g % seq.length], pool = pools[t], x = pool[Math.floor(g / seq.length) % pool.length];
+    return { ...x, wd: d };
+  });
+  const split = HYP_SPLITS[c.hypSplit].label;
+  return { ...b, ...(c8 ? { len: 8 } : {}), note: b.note + " Split: " + split + ", " + (c8 ? "6 Einheiten in 8 Tagen (3 Tage Training, 1 Tag Pause, 3 Tage Training, 1 Tag Pause)" : c.hypFreq + " Einheiten pro Woche") + "; die Einheiten laufen der Reihe nach durch.", sessions };
+}
 function genProgram(c) {
   const weeks = genProgramRaw(c);
   if (!c.compact) return weeks;
@@ -1664,7 +1710,7 @@ function genProgram(c) {
 function genProgramRaw(c) {
   const weeks = [];
   if (c.tests) weeks.push(testWeek(c));
-  for (let i = 0; i < c.hypWeeks; i++) weeks.push(c.hypFreq === "6in8" ? hypCycle8(c, i, c.hypWeeks) : hypWeek(c, i, c.hypWeeks));
+  for (let i = 0; i < c.hypWeeks; i++) weeks.push(hypCustom(c) ? hypWeekCustom(c, i, c.hypWeeks) : c.hypFreq === "6in8" ? hypCycle8(c, i, c.hypWeeks) : hypWeek(c, i, c.hypWeeks));
   for (let i = 0; i < 8; i++) weeks.push(norwWeek(c, i));
   weeks.push(...supraWeeks(c));
   if (c.goal === "max") for (let i = 0; i < 9; i++) weeks.push(conjWeek(c, i));
@@ -1692,6 +1738,23 @@ function openProgram(plan, target) {
   ui.pg = { id: plan ? plan.id : null, created: plan ? plan.created : null, name: plan ? plan.name : "", anchor: plan ? plan.anchor : nextMonday(), cfg, target: target ? target.id : null, targetName: target ? target.name : null, err: "", pw: 0 };
   ui.screen = "program"; renderProgramBuilder(); window.scrollTo(0, 0);
 }
+function hypBuilder(c) {
+  if (!hypCustom(c)) { c.hypFreq = c.hypFreq === "6in8" ? "6in8" : String(c.compact ? 3 : 4); c.hypSplit = "okuk"; }
+  const setFreq = f => { c.hypFreq = f; if (!hypSplitOk(c)) c.hypSplit = Object.keys(HYP_SPLITS).find(k => HYP_SPLITS[k].freqs.includes(f)); c.hypDays = f === "6in8" ? null : HYP_DAYS[f].slice(); renderProgramBuilder(); };
+  if (!c.hypDays && c.hypFreq !== "6in8") c.hypDays = HYP_DAYS[c.hypFreq].slice();
+  const weekly = c.hypFreq !== "6in8", nDays = weekly ? c.hypDays.length : 6;
+  return el("div", { class: "stack", style: "gap:10px" },
+    el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Wie oft trainierst du im Hypertrophie-Teil?" }),
+      el("div", { class: "mchips" }, HYP_FREQS.map(([k, l]) => el("button", { class: "toggle", "aria-pressed": String(c.hypFreq === k), onclick: () => setFreq(k) }, l)))),
+    el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Split" }),
+      el("div", { class: "tpls", role: "group" }, Object.entries(HYP_SPLITS).filter(([, o]) => o.freqs.includes(c.hypFreq)).map(([k, o]) =>
+        el("button", { class: "toggle tpl", "aria-pressed": String(c.hypSplit === k), onclick: () => { c.hypSplit = k; renderProgramBuilder(); } }, o.label, el("span", { text: o.sub }))))),
+    weekly ? el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Trainingstage (" + nDays + " von " + c.hypFreq + " gewählt)" }),
+      el("div", { class: "mchips" }, WDS.map((d, k) => el("button", { class: "toggle", "aria-pressed": String(c.hypDays.includes(k)), onclick: () => {
+        c.hypDays = c.hypDays.includes(k) ? c.hypDays.filter(x => x !== k) : c.hypDays.length < +c.hypFreq ? [...c.hypDays, k].sort((a, b) => a - b) : c.hypDays; renderProgramBuilder(); } }, d))),
+      nDays !== +c.hypFreq ? el("p", { class: "small-t", style: "color:var(--warn);font-weight:600;margin:0", text: "Bitte genau " + c.hypFreq + " Tage wählen." }) : null)
+      : el("p", { class: "small-t muted", style: "margin:0", text: "8-Tage-Zyklus: 3 Tage Training, 1 Tag Pause, 3 Tage Training, 1 Tag Pause." }));
+}
 function renderProgramBuilder() {
   const g = ui.pg, c = g.cfg;
   const w = el("div", { class: "wrap" });
@@ -1707,9 +1770,7 @@ function renderProgramBuilder() {
   w.append(sec(2, "Ziel am Ende", pick(P_GOALS, "goal")));
   w.append(sec(3, "Was wird periodisiert?", pick(P_SCOPES, "scope", k => { c.conj = CONJ_DEF[k].slice(); return k; })));
   w.append(sec(4, "Hypertrophie-Teil", pick(P_HYP, "hyp"),
-    el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Wie oft trainierst du im Hypertrophie-Teil?" }),
-      el("button", { class: "small toggle", "aria-pressed": String(c.hypFreq !== "6in8"), onclick: () => { c.hypFreq = "week"; renderProgramBuilder(); } }, (c.compact ? 3 : 4) + "× pro Woche"),
-      el("button", { class: "small toggle", "aria-pressed": String(c.hypFreq === "6in8"), onclick: () => { c.hypFreq = "6in8"; renderProgramBuilder(); } }, "6× in 8 Tagen")),
+    hypBuilder(c),
     el("div", { class: "row" }, el("span", { class: "small-t muted", text: "Dauer:" }), [2, 3].map(n => el("button", { class: "small toggle", "aria-pressed": String(c.hypWeeks === n), onclick: () => { c.hypWeeks = n; renderProgramBuilder(); } }, c.hypFreq === "6in8" ? n + " × 8 Tage (" + n * 8 + " Tage)" : n + " Wochen")))));
   w.append(sec(5, "Norwegischer Block (8 Wochen)", el("p", { class: "muted small-t", text: "Zwei Phasen à 4 Wochen: jede Woche ein Satz mehr und eine Wiederholung weniger, 60–85 % 1RM. Phase 2 startet beim Verhältnis aus Phase 1, Woche 2." }),
     el("div", { class: "tpls", role: "group" }, [10, 8, 6].map(n => el("button", { class: "toggle tpl", "aria-pressed": String(c.norw === n), onclick: () => { c.norw = n; renderProgramBuilder(); } }, "Start mit " + NORW[n][0][0] + "×" + NORW[n][0][1], el("span", { text: NORW[n].map(([s, r]) => s + "×" + r).join(" · ") }))))));
@@ -1744,6 +1805,8 @@ function renderProgramBuilder() {
 }
 async function saveProgram() {
   const g = ui.pg, c = g.cfg;
+  if (hypCustom(c) && c.hypFreq !== "6in8" && (!c.hypDays || c.hypDays.length !== +c.hypFreq)) { g.err = "Hypertrophie-Teil: bitte genau " + c.hypFreq + " Trainingstage wählen."; renderProgramBuilder(); return; }
+  g.err = "";
   Object.keys(c.rm).forEach(k => { const v = parseFloat(String(c.rm[k]).replace(",", ".")); c.rm[k] = v > 0 ? v : ""; });
   const weeks = genProgram(c);
   const id = g.id || rid("p");
@@ -1765,13 +1828,13 @@ async function saveProgram() {
 }
 
 /* ---------- Kraftblock in training and plan lists ---------- */
-/* the session to do now: today's if open, else the first open one of the current week/cycle (catch-up), else the next one */
+/* the session to do now: today's if open, else an open one from the last 2 days (catch-up), else the next one */
 function progCurrent(plan, cur, done) {
   const W = plan.weeks.length, today = dayStart(Date.now()), dt = (wi, s) => addDays(plan.anchor, wOff(plan.weeks, wi) + s.wd);
   if (cur >= W) return null;
   const from = Math.max(0, cur);
   if (cur >= 0) { const si = plan.weeks[cur].sessions.findIndex((s, k) => dt(cur, s) === today && !done(cur, k)); if (si >= 0) return { wi: cur, si, date: today }; }
-  for (let wi = from; wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) if (!done(wi, si)) return { wi, si, date: dt(wi, ss[si]) }; }
+  for (let wi = from; wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) if (!done(wi, si) && dt(wi, ss[si]) >= addDays(today, -2)) return { wi, si, date: dt(wi, ss[si]) }; }
   return null;
 }
 function progStartCard(plan, cur, done) {
@@ -1854,7 +1917,7 @@ function programCard(p, isActive, editable, client) {
   return el("article", { class: "card" },
     el("div", { class: "between" }, el("h3", { text: p.name }), el("div", { class: "chips" }, isActive ? el("span", { class: "chip acc", text: "Aktiv" }) : null, el("span", { class: "chip", text: "Kraftblock" }))),
     el("div", { class: "meta" }, el("span", {}, el("b", { text: P_GOALS[p.cfg.goal].label })), el("span", { text: P_SCOPES[p.cfg.scope].label }), el("span", {}, el("b", { text: p.cfg.compact ? "Kompakt" : "Regulär" }), " Ø " + fn(progAvg(p.weeks)) + "×/Woche"), el("span", {}, el("b", { text: String(progDays(p.weeks)) }), " Tage"), el("span", { text: fdShort(p.anchor) + " – " + fdShort(addDays(p.anchor, progDays(p.weeks) - 1)) })),
-    el("div", { class: "small-t muted", text: P_HYP[p.cfg.hyp].label + " (" + (p.cfg.hypFreq === "6in8" ? p.cfg.hypWeeks + " × 8 Tage, 6×/8 Tage" : p.cfg.hypWeeks + " Wo.") + ") → Norwegisch ab " + NORW[p.cfg.norw][0].join("×") + (p.cfg.supra !== "none" ? " → " + P_SUPRA[p.cfg.supra].label : "") + " → " + (p.cfg.goal === "max" ? "Conjugate (Deadlift" + (p.cfg.conj || CONJ_DEF[p.cfg.scope]).map(k => ", " + CONJ_LIFTS[k].replace(" (Zusatzgewicht)", "")).join("") + ") + 1RM" : "Speed-Wellen + Sprung- & Explosivkrafttest") }),
+    el("div", { class: "small-t muted", text: P_HYP[p.cfg.hyp].label + " (" + (p.cfg.hypFreq === "6in8" ? p.cfg.hypWeeks + " × 8 Tage, 6×/8 Tage" : p.cfg.hypWeeks + " Wo." + (hypCustom(p.cfg) ? ", " + p.cfg.hypFreq + "×/Woche" : "")) + (hypCustom(p.cfg) ? ", " + HYP_SPLITS[p.cfg.hypSplit].label : "") + ") → Norwegisch ab " + NORW[p.cfg.norw][0].join("×") + (p.cfg.supra !== "none" ? " → " + P_SUPRA[p.cfg.supra].label : "") + " → " + (p.cfg.goal === "max" ? "Conjugate (Deadlift" + (p.cfg.conj || CONJ_DEF[p.cfg.scope]).map(k => ", " + CONJ_LIFTS[k].replace(" (Zusatzgewicht)", "")).join("") + ") + 1RM" : "Speed-Wellen + Sprung- & Explosivkrafttest") }),
     timeline(p.weeks, cur >= 0 && cur < W ? cur : null),
     el("div", { class: "row" },
       editable && !isActive ? el("button", { class: "small", onclick: () => writeProfile({ active: activeSummary(p) }).then(() => toast("Aktiver Plan geändert")) }, "Als aktiv setzen") : null,
