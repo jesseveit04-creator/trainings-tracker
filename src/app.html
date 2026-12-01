@@ -738,6 +738,8 @@ function renderOnboarding(w, coachSelf) {
     el("h2", { text: coachSelf ? "Eigenes Profil zum Testen" : "Kurz zu dir" }),
     el("p", { class: "muted", text: coachSelf ? "Lege ein Profil an, um die Kunden-Ansicht selbst auszuprobieren. Es erscheint dann auch in deiner Kundenliste." : "Dein Trainer sieht deinen Namen, deine Pläne und deine Trainings." }),
     el("label", { for: "ob-name" }, "Name", el("input", { id: "ob-name", maxlength: "60", autocomplete: "name", oninput: e => st.name = e.target.value })),
+    el("label", { for: "ob-bw", style: "max-width:14rem" }, "Körpergewicht (kg)", el("input", { id: "ob-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", placeholder: "z. B. 80", oninput: e => st.bw = numOf(e.target.value) })),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Wird bei Klimmzügen, Dips und anderen Körpergewichtsübungen mitgerechnet." }),
     el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Ziel (optional)" }),
       el("div", { class: "mchips" }, GOALS.map(g => el("button", { class: "toggle", "aria-pressed": "false", onclick: e => {
         st.goal = st.goal === g ? "" : g; e.currentTarget.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.textContent === st.goal)));
@@ -748,7 +750,8 @@ function renderOnboarding(w, coachSelf) {
       } }, o.label)))),
     el("div", { class: "row" }, el("button", { class: "primary", onclick: async () => {
       if (!st.name.trim()) { err.textContent = "Bitte gib deinen Namen ein."; return; }
-      const ok = await writeProfile({ name: st.name.trim(), goal: st.goal, sport: st.sport, created: Date.now(), sessions: [], active: null });
+      if (!(st.bw >= 30 && st.bw <= 250)) { err.textContent = "Bitte gib dein Körpergewicht in kg ein (30–250)."; return; }
+      const ok = await writeProfile({ name: st.name.trim(), bodyweight: st.bw, goal: st.goal, sport: st.sport, created: Date.now(), sessions: [], active: null });
       if (ok) { ui.tab = "plans"; render(); openWizard(null); }
     } }, "Weiter: Plan anlegen"), err)));
 }
@@ -887,7 +890,15 @@ function startTest(kind, rm) {
   ui.ses = { planId: "test", planName: "Test", test: kind, dayIdx: -1, dayName: nm, at: Date.now(), exercises: ex, note: "" };
   openSession();
 }
+function bodyweightCard() {
+  let v = null; const err = el("span", { class: "err" });
+  return el("div", { class: "card testdue" }, el("span", { class: "eyebrow", text: "Einmalig" }), el("h3", { text: "Wie viel wiegst du?" }),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Dein Körpergewicht wird bei Klimmzügen, Dips und anderen Körpergewichtsübungen mitgerechnet, z. B. bei der Gewichtsanpassung nach RIR." }),
+    el("div", { class: "row", style: "align-items:center" }, el("input", { id: "bw-ask", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", placeholder: "kg", style: "max-width:7rem", "aria-label": "Körpergewicht in kg", oninput: e => v = numOf(e.target.value) }),
+      el("button", { class: "primary", onclick: () => { if (!(v >= 30 && v <= 250)) { err.textContent = "Bitte 30–250 kg eingeben."; return; } writeProfile({ bodyweight: v }).then(() => { toast("Körpergewicht gespeichert"); render(); }); } }, "Speichern"), err));
+}
 function renderTrain(w) {
+  if (S.profile && !S.profile.bodyweight) w.append(bodyweightCard());
   const plan = activePlan();
   const sessions = (S.profile && S.profile.sessions) || [];
   const now = Date.now();
@@ -1910,9 +1921,11 @@ const rirSummary = x => { if (!x.rirSets) return x.rir; const out = []; x.rirSet
 /* 5 % weniger bzw. 2,5 % mehr Last pro RIR Abweichung, gerundet auf 2,5 kg (unter 20 kg auf 1 kg); beim Reduzieren wird abgerundet, damit es mindestens 5 % pro RIR sind */
 const RIR_DOWN = 0.05, RIR_UP = 0.025;
 /* bodyweight lifts (pull-ups, dips): kg = added weight, the percentage applies to body weight + added weight */
-const isBW = name => /klimmz|chin-?up|pull-?up|dips|muscle-?up/i.test(name || "");
+/* share of body weight that is moved: pull-ups/dips ≈ all of it, push-ups ≈ 65 %, inverted rows ≈ 55 % */
+const bwShare = name => { const n = name || ""; return /klimmz|chin-?up|pull-?up|dips|muscle-?up/i.test(n) ? 1 : /liegestütz|push-?up/i.test(n) ? 0.65 : /rudern am körper|inverted row|australian/i.test(n) ? 0.55 : 0; };
+const isBW = name => bwShare(name) > 0;
 const bodyW = () => (S.profile && +S.profile.bodyweight) || 0;
-const bwOf = x => isBW(x.name) ? bodyW() : 0;
+const bwOf = x => Math.round(bwShare(x.name) * bodyW() * 10) / 10;
 function rirScale(kg, dev, bw) {
   bw = bw || 0;
   const tot = kg + bw, step = tot >= 20 ? 2.5 : 1, raw = tot * Math.max(0.7, Math.min(1.25, 1 + (dev < 0 ? RIR_DOWN : RIR_UP) * dev)) - bw;
@@ -2011,7 +2024,7 @@ function renderSession() {
         const st = x.sets[j]; let sug = n === 0 && x.sug ? x.sug.kg : null, why = "";
         if (n > 0) {
           const pj = work[n - 1], pv = x.sets[pj], pk = eff(pv), pr = numOf(pv.rir);
-          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t), bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")" + (bwOf(x) ? "; gerechnet mit " + fmtNum(bwOf(x)) + " kg Körpergewicht + Zusatz" : "") + (bwOf(x) && sug === 0 && pk + bwOf(x) > 0 && pr < rng(t)[0] - 1 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
+          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t), bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")" + (bwOf(x) ? "; gerechnet mit " + fmtNum(bwOf(x)) + " kg Körpergewicht" + (bwShare(x.name) < 1 ? "santeil" : "") + " + Zusatz" : "") + (bwOf(x) && sug === 0 && pk + bwOf(x) > 0 && pr < rng(t)[0] - 1 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
           else if (pk != null) sug = pk;
         }
         st.sug = sug;
@@ -2057,7 +2070,7 @@ function renderSession() {
       isBW(x.name) && hasRir ? el("label", { class: "row", style: "align-items:center;gap:8px", for: "se-" + i + "-bw" }, el("span", { class: "small-t muted", text: "Körpergewicht (kg)" }),
         el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
           onchange: e => { const v = numOf(e.target.value); if (v > 0) writeProfile({ bodyweight: v }).then(() => renderSession()); } }),
-        el("span", { class: "small-t muted", text: "kg-Feld = Zusatzgewicht. Die RIR-Anpassung rechnet mit Körpergewicht + Zusatz." })) : null,
+        el("span", { class: "small-t muted", text: "kg-Feld = Zusatzgewicht. Die RIR-Anpassung rechnet mit Körpergewicht" + (bwShare(x.name) < 1 ? " (davon " + Math.round(bwShare(x.name) * 100) + " % bei dieser Übung)" : "") + " + Zusatz." })) : null,
       last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12)." : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
