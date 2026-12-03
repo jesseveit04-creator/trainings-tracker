@@ -1982,10 +1982,18 @@ function rirFor(x, wk, c) {
   if (/Wiederholungsmethode/.test(nm)) return N("1–2");
   return N("2–3");
 }
+/* a period = consecutive weeks of the same block (Norwegian: same phase). In its first week/cycle the exercises can be swapped
+   to fit the gym; the swaps then apply to the rest of that period. */
+const phaseOf = w => w.block + ((/Phase (\d)/.exec(w.label || "") || [])[1] || "");
+function periodStart(plan, wi) { let k = wi; while (k > 0 && phaseOf(plan.weeks[k - 1]) === phaseOf(plan.weeks[wi])) k--; return k; }
+const swapName = (plan, wi, nm) => { const m = (plan.swaps || {})[periodStart(plan, wi)]; return (m && m[nm]) || nm; };
+const canSwap = (plan, wi, x) => periodStart(plan, wi) === wi && !/test/.test(plan.weeks[wi].block) && !x.unit && !/^(Motor Control|Dekompression)/.test(x.name);
 function startProgramSession(plan, wi, si) {
   const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
   ui.ses = { planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
-    exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg); const e = { name: x.name, target: x.sets + " × " + x.reps, info: exInfo(x, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
+    exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg), nm = swapName(plan, wi, x.name), src = { ...x, rm };
+      const e = { name: nm, target: x.sets + " × " + x.reps, info: exInfo({ ...x, name: nm }, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
+      ...(canSwap(plan, wi, x) ? { swap: true, orig: x.name, src } : {}),
       sets: Array.from({ length: Math.max(1, Math.min(12, parseInt(x.sets, 10) || 1)) }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }; e.sug = nextSug(e); return e; }), note: "" };
   openSession();
 }
@@ -2156,7 +2164,11 @@ function renderSession() {
       tb.append(tr);
     });
     w.append(el("div", { class: "card" },
-      x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
+      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: "Übung (in der 1. Einheit der Periode an dein Gym anpassbar" + (x.name !== x.orig ? ", geplant: " + x.orig : "") + ")" }),
+          el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.name, placeholder: x.orig, onchange: e => { x.name = e.target.value.trim() || x.orig; e.target.value = x.name;
+            x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = nextSug(x); persistSes(); renderSession(); } }),
+          el("span", { class: "small-t muted", style: "display:block;margin-top:2px", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") }))
+      : x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
           el("input", { id: "se-" + i + "-nm", list: "alts-" + x.cat, maxlength: "60", value: x.name, oninput: e => { x.name = e.target.value; x.bw = /zusatzgewicht/i.test(x.name); const sl = sportLift(x.name.trim());
             x.info = (sl ? sl.why : "Eigene Testübung: immer gleich ausführen (Griff, Tiefe, Tempo), damit der Vergleich stimmt.") + " " + x.infoTail; const box = e.target.closest(".card").querySelector(".last"); if (box) box.textContent = x.info; persistSes(); } }),
           el("datalist", { id: "alts-" + x.cat }, (LIFT_ALTS[x.cat] || []).map(n => el("option", { value: n }))))
@@ -2192,6 +2204,10 @@ function renderSession() {
         if (s.exercises.some(x => !x.name.trim())) { err.textContent = "Bitte jeder Testübung einen Namen geben."; return; }
         if (new Set(s.exercises.map(x => x.name.trim().toLowerCase())).size < s.exercises.length) { err.textContent = "Jede Testübung nur einmal verwenden."; return; }
       }
+      const sw = s.exercises.filter(x => x.swap), pl = sw.length && S.plans.find(q => q.id === s.planId);
+      if (pl) { const k = periodStart(pl, Math.floor(s.dayIdx / 100)), all = clone(pl.swaps || {}), m = all[k] || {};
+        sw.forEach(x => { if (x.name.trim() && x.name.trim() !== x.orig) m[x.orig] = x.name.trim(); else delete m[x.orig]; });
+        all[k] = m; if (JSON.stringify(all) !== JSON.stringify(pl.swaps || {})) await write(pl.id, () => S.db.doc(me() + "/plans/" + pl.id).update({ swaps: all, updated: Date.now() })); }
       const isT = isTestLog(log);
       await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}),
         ...(s.test === "kraftsport" && s.exercises.some(x => x.editName) ? { testLifts: { sport: sportOf(S.profile), at: s.at, lifts: s.exercises.map(x => ({ cat: x.cat, name: x.name.trim(), ...(x.bw ? { bw: true } : {}) })) } } : {}) });
