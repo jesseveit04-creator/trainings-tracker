@@ -1428,7 +1428,67 @@ function loadTxt(pct, lift, rm) {
   const kg = m ? " ≈ " + String(pct).split("–").map(p => r25(m * parseFloat(p) / 100).toLocaleString("de-DE")).join("–") + " kg" : "";
   return pct + " % 1RM" + kg;
 }
-const exInfo = (x, rm) => [x.tempo ? "Tempo " + x.tempo : "", x.rest ? x.rest + " Pause" : "", loadTxt(x.pct, x.lift, rm), x.note || ""].filter(Boolean).join(" · ");
+/* tempo + short technique cue per exercise (first match wins; tempo null = time/explosive/hold) */
+const EX_CUES = [
+  [/motor control|dekompression|countermovement|sprungkrafttest|sprint|richtungswechsel|stemmschritt|box jump aus|seated box|standing box/i, null, ""],
+  [/iso clam|clamshell/i, null, "Seitlage, Mini-Band über den Knien, Fersen zusammen. Oberes Knie öffnen, oben 1–2 s halten, Becken bleibt ruhig. Wdh. je Seite"],
+  [/isometr|clearance/i, null, "Rücken flach, Körper in einer Linie; Gesäß und Bauch fest, ruhig atmen"],
+  [/mit pause/i, "3210", "2 s Pause im tiefsten Punkt unter voller Spannung, dann kraftvoll hoch"],
+  [/reverse hyper/i, "2011", "Bauchlage, Beine aus dem Gesäß bis zur Körperlinie heben, nicht ins Hohlkreuz schwingen"],
+  [/flat back|back extension|rückenstrecker/i, "2012", "Rücken bleibt flach, Bewegung kommt aus der Hüfte, oben Gesäß anspannen"],
+  [/glute ham/i, "3010", "Knie fixiert, Hüfte gestreckt, Körper gerade; aus den Beinbeugern ablassen und hochziehen"],
+  [/hip raise|hip thrust|glute bridge/i, "2011", "Kinn zur Brust, Rippen unten, Hüfte über das Gesäß strecken, oben 1 s halten, kein Hohlkreuz"],
+  [/good morning/i, "3110", "Knie leicht gebeugt, Hüfte weit nach hinten, Rücken neutral; aus dem Gesäß aufrichten"],
+  [/rumänisch|\brdl\b/i, "3010", "Stange nah an den Beinen, Hüfte nach hinten bis zur Dehnung der Beinbeuger, Rücken neutral"],
+  [/deadlift|kreuzheben/i, "2010", "Stange über Fußmitte, Lats fest, Spannung aufbauen bevor die Stange abhebt; Hüfte und oberer Rücken steigen gemeinsam"],
+  [/step-?up/i, "2010", "Ganzer Fuß auf der Box, aus dem vorderen Bein hochdrücken, nicht vom hinteren Fuß abstoßen. Wdh. je Seite"],
+  [/schlitten|sled/i, null, "Körper schräg nach vorn, kraftvolle kurze Schritte, Rumpf fest"],
+  [/waden|soleus/i, "2111", "Unten 1 s in die Dehnung, oben 1 s halten, volle Bewegung"],
+  [/pull-in|sit-?up|bauchmusk/i, "2011", "Becken einrollen, aus dem Bauch arbeiten, nicht mit Schwung"],
+  [/split squat|ausfallschritt|bulgarian/i, "3010", "Aufrecht, hinteres Knie kontrolliert Richtung Boden, vorderes Knie stabil über dem Fuß. Wdh. je Seite"],
+  [/frontkniebeuge|front squat/i, "3010", "Ellbogen hoch, Oberkörper aufrecht, tief und kontrolliert, Knie dürfen nach vorn"],
+  [/cyclist/i, "3010", "Fersen erhöht, Füße eng, Oberkörper aufrecht, Knie weit nach vorn: Fokus Quadrizeps"],
+  [/belt squat/i, "2010", "Aufrecht, Hüfte unter dem Gurt, kontrolliert tief"],
+  [/kniebeuge|squat/i, "3010", "Vor jeder Wdh. Bauch fest (Bracing), Knie folgen den Zehen, mindestens bis parallel, Rücken neutral"],
+  [/beinpresse/i, "3010", "Unterer Rücken bleibt am Polster, so tief wie das Becken nicht abkippt, Knie oben nicht durchdrücken"],
+  [/beinbeuger|beincurl|leg curl/i, "3011", "Hüfte bleibt am Polster, langsam ablassen, oben kurz halten"],
+  [/beinstrecker/i, "2011", "Oben 1 s halten, kontrolliert ablassen"],
+  [/wadenheben/i, "2111", "Unten 1 s in die Dehnung, oben 1 s halten, volle Bewegung"],
+  [/box jump|plyometr|sprung/i, null, "Explosiv abspringen, weich und leise landen, vor jeder Wdh. neu aufstellen. Qualität vor Höhe"],
+  [/medizinball/i, null, "Maximal explosiv, der ganze Körper arbeitet mit"],
+  [/trizeps|french press/i, "3011", "Ellbogen bleiben fixiert, volle Streckung, kontrolliert zurück in die Dehnung"],
+  [/push press/i, null, "Kurzer Dip aus den Knien, explosiv aus den Beinen hochdrücken, oben Kopf durch die Arme"],
+  [/serrano/i, "2011", "Ellbogen 90° auf Schulterhöhe, Unterarme nach oben drehen, dann über Kopf drücken; leichtes Gewicht, Schulterstabilität"],
+  [/schulterdrücken|overhead|military|olympic press/i, "2010", "Gesäß und Bauch fest, kein Hohlkreuz, Stange nah am Gesicht vorbei, oben Kopf durch die Arme"],
+  [/schrägbank|incline|kurzhantel.*drücken|\d+°/i, "3010", "Schulterblätter fest, kontrolliert tief bis zur Dehnung, Handgelenke über den Ellbogen"],
+  [/bankdrücken|bench/i, "3010", "Schulterblätter zusammen und nach unten, Füße fest, Stange kontrolliert zur unteren Brust, Ellbogen ca. 45°"],
+  [/drücken/i, "3010", "Schulterblätter fest, kontrolliert ablassen, Handgelenke über den Ellbogen"],
+  [/dips/i, "3010", "Schultern unten, Oberkörper leicht vor, tief bis Schulter etwa auf Ellbogenhöhe, kein Schwung"],
+  [/liegestütz|push-?up/i, "2010", "Körper in einer Linie, Brust bis knapp über den Boden, Ellbogen ca. 45°"],
+  [/klimmz|chin|pull-?up/i, "3010", "Aus dem toten Hang, zuerst Schultern nach unten ziehen, Brust zur Stange, kontrolliert ablassen, kein Schwung"],
+  [/latziehen/i, "3011", "Brust raus, Stange zur oberen Brust, Ellbogen nach unten, oben volle Dehnung"],
+  [/pendlay/i, "10X1", "Oberkörper fast waagerecht, jede Wdh. vom Boden aus dem Stillstand, explosiv zum unteren Brustbein ziehen"],
+  [/rudern|row/i, "2011", "Rücken neutral, zuerst Schulterblatt zurück, Ellbogen Richtung Hüfte, oben 1 s halten"],
+  [/face pull/i, "2011", "Seil auf Augenhöhe zum Gesicht, Hände auseinander, Daumen nach hinten drehen"],
+  [/trap 3/i, "2012", "Daumen nach oben, Arm schräg in Y-Position heben, Schulter weg vom Ohr, oben 2 s halten"],
+  [/seitheben/i, "2011", "Leicht vorgebeugt, Ellbogen führen, bis Schulterhöhe, kein Schwung"],
+  [/curl|bizeps/i, "3011", "Ellbogen bleiben am Körper, kein Schwung, oben anspannen, langsam ablassen"],
+  [/windmühle|windmill/i, "2011", "Arm mit Gewicht senkrecht, Blick zum Gewicht, Hüfte zur Seite schieben und kontrolliert absenken, Rücken lang"],
+  [/get-?up/i, null, "Langsam Schritt für Schritt, Arm senkrecht, Blick zum Gewicht"],
+  [/pallof/i, null, "Seitlich zum Kabel/Band, Arme gerade nach vorn drücken, 2 s halten, der Rumpf dreht nicht mit. Wdh. je Seite"],
+  [/griffkraft|stange halten|grip/i, null, "Schwere Stange im Doppel-Überhandgriff halten, Schultern unten, Zeit zählt"],
+  [/carry|tragen|farmer/i, null, "Aufrecht, kurze schnelle Schritte, Rumpf fest"],
+  [/leg raise|beinheben/i, "2011", "Aus dem Hang Becken einrollen, nicht schwingen, langsam ablassen"],
+  [/side plank|seitlicher rumpf/i, null, "Seitstütz: Hüfte hoch, Körper in einer Linie"],
+  [/plank/i, null, "Ellbogen unter den Schultern, Gesäß und Bauch fest, Körper in einer Linie"],
+  [/crunch/i, "2011", "Rippen Richtung Becken rollen, Nacken locker"],
+  [/tabata|airbike|rudergerät/i, null, "20 s maximal, 10 s Pause"]
+];
+const exCue = name => { for (const [re, t, c] of EX_CUES) if (re.test(name || "")) return { tempo: t, cue: c }; return { tempo: "3010", cue: "Kontrolliert ablassen, sauber und schmerzfrei bewegen; Technik vor Gewicht" }; };
+const isTimed = x => !!x.unit || /(\d|max\.)\s*(s|min|m)\b/.test(String(x.reps || ""));
+const exInfo = (x, rm) => { const c = exCue(x.name), t = x.tempo || (isTimed(x) || /explosiv|speed/i.test(x.name) ? null : c.tempo);
+  return [t ? "Tempo " + t : "", x.rest ? x.rest + " Pause" : "", loadTxt(x.pct, x.lift, rm), x.note || "", c.cue].filter(Boolean).join(" · "); };
+const TEMPO_HELP = "Tempo, z. B. 3010: 3 s ablassen · 0 s Pause unten · 1 s hoch · 0 s oben. X = so explosiv wie möglich.";
 const MC = () => PX("Motor Control: Dead Bug, Bird Dog, Krabbeln", 1, "5 min", { note: "zum Aufwärmen, niedrige Intensität" });
 const DECO = () => PX("Dekompression: an der Stange aushängen", 2, "30 s", { note: "nach jedem Unterkörpertraining" });
 const sess = (wd, name, ex) => ({ wd, name, ex });
@@ -2032,7 +2092,7 @@ function startSession(plan, dayIdx) {
       const types = Array.isArray(x.types) && x.types.length ? x.types : Array.from({ length: x.sets }, () => "A");
       const nW = types.filter(t => t === "W").length, nA = types.length - nW, goal = REP_CHOICES.includes(+x.reps) ? +x.reps : null;
       const hasPlan = Array.isArray(x.setRir) && x.setRir.length === types.length;
-      const e = { name: x.name, target: (nW ? nW + " Aufwärm + " : "") + nA + " × " + (x.reps || "–"), goalReps: goal, region: regionOf(x.name, d.muscles), rir: hasPlan ? null : rt, rirSets: hasPlan ? x.setRir.slice() : null,
+      const e = { name: x.name, target: (nW ? nW + " Aufwärm + " : "") + nA + " × " + (x.reps || "–"), info: exInfo({ name: x.name, reps: x.reps }), goalReps: goal, region: regionOf(x.name, d.muscles), rir: hasPlan ? null : rt, rirSets: hasPlan ? x.setRir.slice() : null,
         sets: types.map((t, k) => ({ kg: "", reps: "", rir: "", w: t === "W", tReps: hasPlan && x.setReps[k] ? +x.setReps[k] : (t === "A" && goal ? goal : null) })) };
       e.sug = nextSug(e); return e; }), note: "" };
   openSession();
@@ -2043,6 +2103,7 @@ function renderSession() {
   const s = ui.ses;
   const w = el("div", { class: "wrap" });
   w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: s.planName + " · seit " + ftime(s.at) }), el("h1", { text: s.dayName }))));
+  if (s.exercises.some(x => /Tempo /.test(x.info || ""))) w.append(el("p", { class: "small-t muted", style: "margin:0 0 4px", text: TEMPO_HELP }));
   if (s.exercises.some(x => x.rir || x.rirSets)) w.append(el("p", { class: "small-t muted", text: "RIR = Wiederholungen im Tank: Wie viele saubere Wiederholungen wären noch gegangen? Gib sie nach jedem Satz ein. Daraus passt die App das Gewicht für den nächsten Satz und das nächste Training an. Ein grau vorgeschlagenes Gewicht wird übernommen, wenn du das kg-Feld leer lässt." }));
   s.exercises.forEach((x, i) => {
     const last = lastFor(x.name), cm = x.unit === "cm" || x.unit === "s", sec = x.unit === "s", hasRir = !cm && !!(x.rir || x.rirSets), best = cm ? bestVal(x.name, x.unit) : null;
