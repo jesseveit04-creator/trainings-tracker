@@ -2067,9 +2067,10 @@ function adjustKg(kg, rir, tgt, bw) {
   const [lo, hi] = tgt; if (rir >= lo && rir <= hi) return kg;
   return rirScale(kg, rir - (lo + hi) / 2, bw);
 }
+const histLogs = () => ui.ses && ui.ses.editId ? S.logs.filter(l => l.at < ui.ses.at) : S.logs;
 function lastNFor(name, n) {
   const k = name.toLowerCase(), out = [];
-  for (const l of S.logs) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
+  for (const l of histLogs()) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
   return out;
 }
 /* Ober- oder Unterkörper: erst am Übungsnamen, sonst an der Einheit */
@@ -2122,7 +2123,7 @@ function bestCm(name) {
 }
 function lastFor(name) {
   const n = name.toLowerCase();
-  for (const l of S.logs) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps) }; }
+  for (const l of histLogs()) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps) }; }
   return null;
 }
 function startSession(plan, dayIdx) {
@@ -2137,7 +2138,23 @@ function startSession(plan, dayIdx) {
       e.sug = nextSug(e); return e; }), note: "" };
   openSession();
 }
-function persistSes() { lsSet("tt-session-" + S.uid, ui.ses); }
+function persistSes() { if (ui.ses && ui.ses.editId) return; lsSet("tt-session-" + S.uid, ui.ses); }
+/* re-open a saved training for corrections; Kraftblock exercises can still be swapped if it was in the first week of a period */
+function editLog(l) {
+  const plan = S.plans.find(q => q.id === l.planId), wi = Math.floor((l.dayIdx || 0) / 100), wk = plan && plan.weeks && l.dayIdx >= 0 ? plan.weeks[wi] : null, ps = wk && wk.sessions[l.dayIdx % 100];
+  ui.ses = { v2: true, editId: l.id, editEnd: l.end, planId: l.planId, planName: l.planName, dayIdx: l.dayIdx, dayName: l.dayName, at: l.at, note: l.note || "", ...(l.test ? { test: l.test } : {}),
+    exercises: (l.exercises || []).map(x => {
+      const cm = x.unit === "cm" || x.unit === "s";
+      const e = { name: x.name, target: x.target || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
+        sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
+          : { kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, cm: "" }) };
+      if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
+      const px = ps && ps.ex.find(y => y.name === x.name || swapName(plan, wi, y.name) === x.name);
+      if (px) { e.info = exInfo({ ...px, name: x.name }, plan.cfg.rm); if (canSwap(plan, wi, px)) return Object.assign(e, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); }
+      else e.info = exInfo({ name: x.name, reps: "" });
+      return Object.assign(e, { swap: true, planSwap: false, orig: x.name, src: { name: x.name, reps: "" } }); }) };
+  ui.screen = "session"; renderSession(); window.scrollTo(0, 0);
+}
 function openSession() { ui.screen = "session"; persistSes(); renderSession(); window.scrollTo(0, 0); }
 /* drafts started before an update: add swap fields and tempo/technique info once */
 function upgradeSes(s) {
@@ -2205,9 +2222,9 @@ function renderSession() {
       tb.append(tr);
     });
     w.append(el("div", { class: "card" },
-      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: "Übung (in der 1. Einheit der Periode an dein Gym anpassbar" + (x.name !== x.orig ? ", geplant: " + x.orig : "") + ")" }),
+      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : "Übung (in der 1. Einheit der Periode an dein Gym anpassbar" + (x.name !== x.orig ? ", geplant: " + x.orig : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.name, placeholder: x.orig, onchange: e => { x.name = e.target.value.trim() || x.orig; e.target.value = x.name;
-            x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = nextSug(x); persistSes(); renderSession(); } }),
+            x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
           el("span", { class: "small-t muted", style: "display:block;margin-top:2px", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") }))
       : x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
           el("input", { id: "se-" + i + "-nm", list: "alts-" + x.cat, maxlength: "60", value: x.name, oninput: e => { x.name = e.target.value; x.bw = /zusatzgewicht/i.test(x.name); const sl = sportLift(x.name.trim());
@@ -2232,29 +2249,31 @@ function renderSession() {
   w.append(el("label", { for: "se-note" }, "Notiz zum Training (optional)", el("textarea", { id: "se-note", rows: "2", maxlength: "500", oninput: e => { s.note = e.target.value; persistSes(); } }, s.note || "")));
   const err = el("span", { class: "err" });
   w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
-    el("button", { class: "ghost", onclick: () => { ui.screen = null; render(); } }, "Später weiter"), err, el("span", { class: "spacer" }),
+    s.editId ? el("button", { class: "ghost", onclick: () => { ui.ses = lsGet("tt-session-" + S.uid, null); ui.screen = null; render(); } }, "Abbrechen")
+      : el("button", { class: "ghost", onclick: () => { ui.screen = null; render(); } }, "Später weiter"), err, el("span", { class: "spacer" }),
     el("button", { class: "primary", onclick: async () => {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
         ? { name: x.name, target: x.target, unit: x.unit, sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
         : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}) });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
-      const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}) };
-      const ok = await write("log", () => S.db.doc(me() + "/logs/" + rid("l")).set(log));
+      const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: s.editId ? (s.editEnd || Date.now()) : Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}), ...(s.editId ? { edited: Date.now() } : {}) };
+      const ok = await write("log", () => S.db.doc(me() + "/logs/" + (s.editId || rid("l"))).set(log));
       if (!ok) return;
       if (s.test === "kraftsport" && s.exercises.some(x => x.editName)) {
         if (s.exercises.some(x => !x.name.trim())) { err.textContent = "Bitte jeder Testübung einen Namen geben."; return; }
         if (new Set(s.exercises.map(x => x.name.trim().toLowerCase())).size < s.exercises.length) { err.textContent = "Jede Testübung nur einmal verwenden."; return; }
       }
-      const sw = s.exercises.filter(x => x.swap), pl = sw.length && S.plans.find(q => q.id === s.planId);
+      const sw = s.exercises.filter(x => x.swap && x.planSwap !== false), pl = sw.length && S.plans.find(q => q.id === s.planId);
       if (pl) { const k = periodStart(pl, Math.floor(s.dayIdx / 100)), all = clone(pl.swaps || {}), m = all[k] || {};
         sw.forEach(x => { if (x.name.trim() && x.name.trim() !== x.orig) m[x.orig] = x.name.trim(); else delete m[x.orig]; });
         all[k] = m; if (JSON.stringify(all) !== JSON.stringify(pl.swaps || {})) await write(pl.id, () => S.db.doc(me() + "/plans/" + pl.id).update({ swaps: all, updated: Date.now() })); }
+      if (s.editId) { ui.ses = lsGet("tt-session-" + S.uid, null); ui.screen = null; toast("Training aktualisiert"); render(); window.scrollTo(0, 0); return; }
       const isT = isTestLog(log);
       await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}),
         ...(s.test === "kraftsport" && s.exercises.some(x => x.editName) ? { testLifts: { sport: sportOf(S.profile), at: s.at, lifts: s.exercises.map(x => ({ cat: x.cat, name: x.name.trim(), ...(x.bw ? { bw: true } : {}) })) } } : {}) });
       lsSet("tt-session-" + S.uid, null); ui.ses = null; ui.screen = null; ui.tab = "train";
       toast(s.test ? "Test gespeichert" : "Training gespeichert"); render(); window.scrollTo(0, 0);
-    } }, "Training speichern"))));
+    } }, s.editId ? "Änderungen speichern" : "Training speichern"))));
   app.replaceChildren(w);
 }
 
@@ -2275,7 +2294,8 @@ function renderHistory(w, logs, withTitle) {
       (l.exercises || []).filter(x => x.sets.length).map(x => el("div", {}, el("strong", { text: x.name + ": " }), x.sets.map(setTxt).join(" · ") + (x.unit === "cm" && x.sets.length ? " (Bestwert " + fmtNum(Math.max(...x.sets.map(q => q.cm))) + " cm)" : x.unit === "s" && x.sets.length ? " (Bestzeit " + fmtNum(Math.min(...x.sets.map(q => q.sec))) + " s)" : ""))),
       isTestLog(l) && Object.keys(testResults(l)).length ? el("div", {}, el("strong", { text: "Testergebnis: " }), Object.entries(testResults(l)).map(([k, r]) => k + " " + fmtNum(r.v) + " " + r.unit).join(" · ")) : null,
       l.end ? el("div", { class: "muted", text: "Dauer " + Math.round((l.end - l.at) / 60000) + " min" }) : null,
-      l.note ? el("div", { class: "muted", text: "Notiz: " + l.note }) : null));
+      l.note ? el("div", { class: "muted", text: "Notiz: " + l.note }) : null,
+      S.logs.includes(l) ? el("div", { class: "row" }, el("button", { class: "small", onclick: () => editLog(l) }, "Bearbeiten"), l.edited ? el("span", { class: "muted small-t", text: "bearbeitet " + fdate(l.edited) }) : null) : null));
     ul.append(li);
   }
   w.append(ul);
