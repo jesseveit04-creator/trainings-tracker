@@ -1812,21 +1812,51 @@ async function saveProgram() {
 
 /* ---------- Kraftblock in training and plan lists ---------- */
 /* the session to do now: today's if open, else an open one from the last 2 days (catch-up), else the next one */
+const progDate = (plan, wi, s) => addDays(plan.anchor, wOff(plan.weeks, wi) + s.wd);
+const skipKey = (plan, wi, si) => plan.id + ":" + wi + ":" + si;
+const isSkipped = (plan, wi, si) => ((S.profile && S.profile.skipped) || []).includes(skipKey(plan, wi, si));
+/* the session for today (or the next one); missed ones are listed separately */
 function progCurrent(plan, cur, done) {
-  const W = plan.weeks.length, today = dayStart(Date.now()), dt = (wi, s) => addDays(plan.anchor, wOff(plan.weeks, wi) + s.wd);
+  const W = plan.weeks.length, today = dayStart(Date.now());
   if (cur >= W) return null;
-  const from = Math.max(0, cur);
-  if (cur >= 0) { const si = plan.weeks[cur].sessions.findIndex((s, k) => dt(cur, s) === today && !done(cur, k)); if (si >= 0) return { wi: cur, si, date: today }; }
-  for (let wi = from; wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) if (!done(wi, si) && dt(wi, ss[si]) >= addDays(today, -2)) return { wi, si, date: dt(wi, ss[si]) }; }
+  for (let wi = Math.max(0, cur); wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) { const d = progDate(plan, wi, ss[si]); if (d >= today && !done(wi, si) && !isSkipped(plan, wi, si)) return { wi, si, date: d }; } }
   return null;
 }
+/* missed: open sessions of the current week/cycle before today, plus the last 2 days of the previous one */
+function progMissed(plan, cur, done) {
+  const today = dayStart(Date.now()), out = [];
+  if (cur < 0) return out;
+  for (const wi of [cur - 1, Math.min(cur, plan.weeks.length - 1)]) {
+    if (wi < 0 || (wi === cur - 1 && cur >= plan.weeks.length)) continue;
+    plan.weeks[wi].sessions.forEach((s, si) => { const d = progDate(plan, wi, s);
+      if (d < today && (wi === cur || d >= addDays(today, -2)) && !done(wi, si) && !isSkipped(plan, wi, si)) out.push({ wi, si, date: d }); });
+  }
+  return out;
+}
+function skipSession(plan, wi, si) {
+  const k = skipKey(plan, wi, si), cur = (S.profile && S.profile.skipped) || [];
+  return writeProfile({ skipped: [k, ...cur.filter(x => x !== k)].slice(0, 200) }).then(() => { toast("Einheit ausgelassen"); render(); });
+}
+function missedCard(plan, list) {
+  if (!list.length) return null;
+  return el("div", { class: "card", style: "border-color:var(--warn)" }, el("span", { class: "eyebrow", style: "color:var(--warn)", text: list.length === 1 ? "Verpasstes Training" : list.length + " verpasste Trainings" }),
+    list.map(m => { const s = plan.weeks[m.wi].sessions[m.si];
+      return el("div", { class: "between", style: "gap:8px;flex-wrap:wrap" }, el("div", {}, el("strong", { text: s.name }), el("div", { class: "muted small-t", text: "geplant " + fdShort(m.date) + " · " + s.ex.length + " Übungen" })),
+        el("div", { class: "row" }, el("button", { class: "small primary", onclick: () => startProgramSession(plan, m.wi, m.si) }, "Nachholen"),
+          el("button", { class: "small ghost", onclick: () => skipSession(plan, m.wi, m.si) }, "Auslassen"))); }),
+    el("p", { class: "muted small-t", style: "margin:0", text: "Nachgeholte Einheiten zählen für den geplanten Tag. Lass zwischen zwei schweren Einheiten für dieselben Muskeln möglichst einen Tag Pause." }));
+}
 function progStartCard(plan, cur, done) {
+  const main = progMainCard(plan, cur, done), miss = missedCard(plan, progMissed(plan, cur, done));
+  return miss ? [main, miss] : [main];
+}
+function progMainCard(plan, cur, done) {
   const draft = lsGet("tt-session-" + S.uid, null);
   if (draft && draft.planId === plan.id) return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: "Unterbrochenes Training" }), el("h2", { text: draft.dayName }),
     el("span", { class: "muted small-t", text: "gestartet " + fdate(draft.at) + " " + ftime(draft.at) }),
     el("div", { class: "row" }, el("button", { class: "primary big", onclick: () => { ui.ses = draft; openSession(); } }, "Training fortsetzen"), el("button", { class: "ghost danger", onclick: () => { lsSet("tt-session-" + S.uid, null); render(); } }, "Verwerfen")));
   const c = progCurrent(plan, cur, done);
-  if (!c) return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: "Kraftblock abgeschlossen" }), el("p", { class: "muted", text: "Alle Einheiten sind erledigt. Leg einen neuen Plan oder Kraftblock an." }));
+  if (!c) return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: "Kraftblock abgeschlossen" }), el("p", { class: "muted", text: "Keine geplanten Einheiten mehr. Leg einen neuen Plan oder Kraftblock an." }));
   const wk = plan.weeks[c.wi], s = wk.sessions[c.si], today = dayStart(Date.now());
   const when = c.date === today ? "Heute" : c.date < today ? "Nachholen (geplant " + fdShort(c.date) + ")" : "Nächstes Training: " + fdShort(c.date);
   return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: when + " · " + wkName(wk, c.wi) }), el("h2", { text: s.name }),
@@ -1845,7 +1875,7 @@ function renderProgramTrain(w, plan) {
   if (ui.pwPlan !== plan.id) { ui.pwPlan = plan.id; ui.pw = Math.max(0, Math.min(W - 1, cur)); }
   const v = ui.pw, wk = plan.weeks[v];
   const done = (wi, si) => S.logs.find(l => l.planId === plan.id && l.dayIdx === wi * 100 + si);
-  w.append(progStartCard(plan, cur, done));
+  w.append(...progStartCard(plan, cur, done));
   w.append(el("div", { class: "card" },
     el("div", { class: "between" }, el("span", { class: "eyebrow", text: cur < 0 ? "Startet am " + fdShort(plan.anchor) : cur >= W ? "Kraftblock abgeschlossen" : wkName(plan.weeks[cur], cur) + " von " + W }), el("span", { class: "muted small-t", text: plan.name })),
     el("h2", { text: cur >= 0 && cur < W ? plan.weeks[cur].label : P_GOALS[plan.cfg.goal].label }),
@@ -1859,7 +1889,7 @@ function renderProgramTrain(w, plan) {
   wk.sessions.forEach((s, si) => {
     const dt = addDays(plan.anchor, wOff(plan.weeks, v) + s.wd), lg = done(v, si);
     w.append(el("div", { class: "card" + (dt === today && !lg ? " psess-today" : "") },
-      el("div", { class: "between" }, el("h3", { text: s.name }), el("span", { class: "chip " + (lg ? "ok" : dt === today ? "acc" : ""), text: lg ? "Erledigt " + fdShort(lg.at) : dt === today ? "Heute" : fdShort(dt) })),
+      el("div", { class: "between" }, el("h3", { text: s.name }), el("span", { class: "chip " + (lg ? "ok" : dt === today ? "acc" : dt < today && !isSkipped(plan, v, si) && cur >= 0 && v >= cur - 1 ? "warn" : ""), text: lg ? "Erledigt " + fdShort(lg.at) : dt === today ? "Heute" : isSkipped(plan, v, si) ? "Ausgelassen " + fdShort(dt) : dt < today && cur >= 0 && v >= cur - 1 ? "Verpasst " + fdShort(dt) : fdShort(dt) })),
       exList(s.ex, rm),
       el("div", {}, el("button", { class: lg ? "small" : "primary", onclick: () => startProgramSession(plan, v, si) }, lg ? "Nochmal eintragen" : "Training starten"))));
   });
