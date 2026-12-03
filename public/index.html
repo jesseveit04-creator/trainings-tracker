@@ -753,8 +753,9 @@ function render() {
   else if (ui.tab === "rules") renderRulesView(w);
   else if (ui.tab === "plans") renderPlans(w);
   else if (ui.tab === "history") renderHistory(w, S.logs, true);
-  else renderTrain(w);
+  else { renderTrain(w); w.append(reminderCard()); }
   app.replaceChildren(w);
+  syncReminders();
 }
 
 /* ---------- onboarding ---------- */
@@ -925,6 +926,85 @@ function bodyweightCard() {
     el("div", { class: "row", style: "align-items:center" }, el("input", { id: "bw-ask", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", placeholder: "kg", style: "max-width:7rem", "aria-label": "Körpergewicht in kg", oninput: e => v = numOf(e.target.value) }),
       el("button", { class: "primary", onclick: () => { if (!(v >= 30 && v <= 250)) { err.textContent = "Bitte 30–250 kg eingeben."; return; } writeProfile({ bodyweight: v }).then(() => { toast("Körpergewicht gespeichert"); render(); }); } }, "Speichern"), err));
 }
+/* ---------- Erinnerungen (Web-Push) ----------
+   Die App berechnet die nächsten Trainingstage und legt sie in clients/<uid>/push/schedule ab;
+   eine Supabase-Funktion (supabase/functions/remind) schickt sie zur gewählten Uhrzeit als Push. */
+const VAPID_PUB = "BMfCyJ1t47Q2hNuvzzXfyihB44GxX_F5HTcWguY9URwCc2pHSGHPa4LqAI4P6bs7kPd2b9ziSxXPrAROtD7Ll64";
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const b64uBytes = s => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const remindCfg = () => (S.profile && S.profile.remind) || { on: false, time: "08:00" };
+const pushHere = () => pushOk() && Notification.permission === "granted" && !!lsGet("tt-push-id-" + S.uid, null);
+function upcomingTrainings(days) {
+  const plan = activePlan(); if (!plan) return [];
+  const today = dayStart(Date.now()), end = addDays(today, days), out = [];
+  const mine = S.logs.filter(l => l.planId === plan.id), doneToday = mine.some(l => dayStart(l.at) === today);
+  if (plan.weeks) {
+    const done = new Set(mine.map(l => l.dayIdx));
+    plan.weeks.forEach((w, wi) => w.sessions.forEach((s, si) => { const d = progDate(plan, wi, s); if (d >= today && d < end && !done.has(wi * 100 + si) && !isSkipped(plan, wi, si)) out.push({ day: d, name: s.name }); }));
+  } else if (plan.days && plan.days.length && isCal(plan)) {
+    for (let k = 0; k < days; k++) { const t = addDays(today, k); if (isCycle(plan) && t < dayStart(plan.anchor)) continue; const d = plan.days[calIdx(plan, t)]; if (d && !d.rest) out.push({ day: t, name: d.name }); }
+  }
+  const byDay = {}; out.filter(x => !(x.day === today && doneToday)).forEach(x => { (byDay[x.day] = byDay[x.day] || []).push(x.name); });
+  return Object.keys(byDay).map(Number).sort((a, b) => a - b).map(day => ({ day, names: byDay[day] }));
+}
+function reminderList() {
+  const [h, m] = (remindCfg().time || "08:00").split(":").map(Number), now = Date.now();
+  return upcomingTrainings(21).map(x => { const d = new Date(x.day); d.setHours(h || 0, m || 0, 0, 0);
+    return { at: d.getTime(), title: "Heute Training: " + x.names.join(" + "), body: "Tippe hier, um dein Training zu öffnen." }; }).filter(x => x.at > now - 60e3);
+}
+let syncBusy = false;
+async function syncReminders(force) {
+  if (syncBusy || !S.db || !S.uid || !S.profile || !remindCfg().on) return;
+  const list = reminderList(), sig = JSON.stringify(list), key = "tt-push-sig-" + S.uid;
+  if (!force && lsGet(key, null) === sig) return;
+  syncBusy = true;
+  try { await S.db.doc(me() + "/push/schedule").set({ list, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "", updated: Date.now() }); lsSet(key, sig); } catch (e) {} finally { syncBusy = false; }
+}
+async function enablePush(time) {
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("denied");
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUB) });
+  const j = sub.toJSON(), id = "sub-" + strHash(j.endpoint);
+  await S.db.doc(me() + "/push/" + id).set({ sub: j, device: navigator.userAgent.slice(0, 120), at: Date.now() });
+  lsSet("tt-push-id-" + S.uid, id);
+  await writeProfile({ remind: { on: true, time } });
+  await syncReminders(true);
+}
+async function disablePush() {
+  const id = lsGet("tt-push-id-" + S.uid, null);
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
+  if (id) await S.db.doc(me() + "/push/" + id).delete().catch(() => {});
+  lsSet("tt-push-id-" + S.uid, null);
+}
+function reminderCard() {
+  const c = remindCfg(), here = pushHere(), err = el("span", { class: "err" });
+  const box = el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Erinnerungen" }));
+  if (!pushOk()) {
+    box.append(el("p", { class: "small-t muted", style: "margin:0", text: isIOS() && !isStandalone()
+      ? "Auf dem iPhone kommen Erinnerungen nur in der installierten App: in Safari auf Teilen → „Zum Home-Bildschirm“, dann die App vom Home-Bildschirm öffnen (ab iOS 16.4)."
+      : "Dieser Browser unterstützt keine Benachrichtigungen. Öffne die App auf dem Handy über das Icon auf dem Home-Bildschirm." }));
+    return box;
+  }
+  if (Notification.permission === "denied") { box.append(el("p", { class: "small-t muted", style: "margin:0", text: "Benachrichtigungen sind blockiert. Erlaube sie in den Einstellungen deines Handys für JV Coaching und öffne die App neu." })); return box; }
+  let time = c.time || "08:00";
+  const tin = el("input", { id: "rm-time", type: "time", value: time, style: "max-width:8rem", "aria-label": "Uhrzeit der Erinnerung", oninput: e => time = e.target.value || "08:00" });
+  const next = here && c.on ? reminderList()[0] : null;
+  box.append(...[el("p", { class: "small-t muted", style: "margin:0", text: here && c.on ? "Aktiv auf diesem Gerät: Du bekommst an jedem Trainingstag um " + (c.time || "08:00") + " Uhr eine Benachrichtigung." : "Lass dich an Trainingstagen per Benachrichtigung erinnern, auch wenn die App geschlossen ist." }),
+    next ? el("p", { class: "small-t", style: "margin:0", text: "Nächste: " + fdShort(next.at) + ", " + new Date(next.at).toTimeString().slice(0, 5) + " · " + next.title.replace("Heute Training: ", "") }) : (here && c.on ? el("p", { class: "small-t muted", style: "margin:0", text: activePlan() ? "In den nächsten 3 Wochen ist kein Training mit festem Datum geplant." : "Leg einen Plan an und setze ihn aktiv, dann kommen die Erinnerungen." }) : null),
+    el("div", { class: "row", style: "align-items:center" }, el("label", { for: "rm-time", class: "small-t muted", style: "margin:0" }, "Uhrzeit"), tin,
+      here && c.on
+        ? el("button", { class: "small", onclick: () => writeProfile({ remind: { on: true, time } }).then(() => syncReminders(true)).then(() => { toast("Uhrzeit gespeichert"); render(); }) }, "Speichern")
+        : el("button", { class: "small primary", onclick: async () => { err.textContent = ""; try { await enablePush(time); toast("Erinnerungen aktiviert"); render(); } catch (e) { err.textContent = e && e.message === "denied" ? "Ohne deine Erlaubnis kann die App keine Benachrichtigungen schicken." : "Aktivieren hat nicht geklappt. Versuch es noch einmal."; } } }, "Erinnerungen aktivieren")),
+    here && c.on ? el("div", { class: "row" },
+      el("button", { class: "small ghost", onclick: async () => { err.textContent = ""; try { const fn = await window.claude.use("fn"); await fn.invoke("remind", { test: true }); toast("Test gesendet"); } catch (e) { err.textContent = "Test konnte nicht gesendet werden."; } } }, "Test senden"),
+      el("button", { class: "small ghost danger", onclick: async () => { await disablePush(); toast("Erinnerungen auf diesem Gerät aus"); render(); } }, "Ausschalten")) : null,
+    err].filter(Boolean));
+  return box;
+}
+
 function renderTrain(w) {
   if (S.profile && !S.profile.bodyweight) w.append(bodyweightCard());
   const plan = activePlan();
@@ -2499,7 +2579,8 @@ init();
     const { data: co } = await sb.from("coaches").select("user_id").eq("user_id", user.id).maybeSingle();
     const coach = !!co, db = makeDb();
     const userApi = { id: async () => user.id, isOwner: async () => coach, canEdit: async () => coach, can: async () => null, me: async () => ({ id: user.id, name: "", email: user.email, isOwner: coach, canEdit: coach, avatarUrl: "", color: "" }) };
-    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : null };
+    const fnApi = { invoke: async (name, body) => { const { data, error } = await sb.functions.invoke(name, { body }); if (error) throw error; return data; } };
+    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : null };
     box.replaceChildren(h("div", { class: "userbar" }, h("span", { text: user.email + (coach ? " · Trainer" : "") }), h("button", { class: "small ghost", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Abmelden")));
     appEl.hidden = false;
     window.startApp();

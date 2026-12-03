@@ -68,7 +68,8 @@
     const { data: co } = await sb.from("coaches").select("user_id").eq("user_id", user.id).maybeSingle();
     const coach = !!co, db = makeDb();
     const userApi = { id: async () => user.id, isOwner: async () => coach, canEdit: async () => coach, can: async () => null, me: async () => ({ id: user.id, name: "", email: user.email, isOwner: coach, canEdit: coach, avatarUrl: "", color: "" }) };
-    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : null };
+    const fnApi = { invoke: async (name, body) => { const { data, error } = await sb.functions.invoke(name, { body }); if (error) throw error; return data; } };
+    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : null };
     box.replaceChildren(h("div", { class: "userbar" }, h("span", { text: user.email + (coach ? " · Trainer" : "") }), h("button", { class: "small ghost", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Abmelden")));
     appEl.hidden = false;
     window.startApp();
