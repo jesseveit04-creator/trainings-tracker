@@ -62,6 +62,8 @@ button.primary:hover { filter: brightness(1.08); }
 button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--ink); border-color: var(--line); }
 button.danger { color: var(--danger); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); padding: 6px 12px; font-weight: 600; min-height: 36px; font-size: .9rem; }
+a.btn:hover { filter: brightness(1.08); }
 button.small { min-height: 34px; padding: 5px 10px; font-size: .9rem; }
 button[disabled] { opacity: .45; cursor: default; }
 
@@ -725,9 +727,9 @@ function render() {
   else if (ui.tab === "rules") renderRulesView(w);
   else if (ui.tab === "plans") renderPlans(w);
   else if (ui.tab === "history") renderHistory(w, S.logs, true);
-  else { renderTrain(w); w.append(reminderCard()); }
+  else { renderTrain(w); w.append(reminderCard(), calendarCard()); }
   app.replaceChildren(w);
-  syncReminders();
+  syncReminders(); syncCalendar();
 }
 
 /* ---------- onboarding ---------- */
@@ -974,6 +976,59 @@ function reminderCard() {
       el("button", { class: "small ghost", onclick: async () => { err.textContent = ""; try { const fn = await window.claude.use("fn"); await fn.invoke("remind", { test: true }); toast("Test gesendet"); } catch (e) { err.textContent = "Test konnte nicht gesendet werden."; } } }, "Test senden"),
       el("button", { class: "small ghost danger", onclick: async () => { await disablePush(); toast("Erinnerungen auf diesem Gerät aus"); render(); } }, "Ausschalten")) : null,
     err].filter(Boolean));
+  return box;
+}
+
+/* ---------- Kalender-Abo (iPhone / Google) ----------
+   Die App legt die Trainingstermine in clients/<uid>/push/calendar ab; die Supabase-Funktion "cal"
+   liefert sie unter einem geheimen Link als ICS-Kalender aus, den iPhone- oder Google-Kalender abonnieren. */
+const calCfg = () => (S.profile && S.profile.cal) || null;
+const calHttp = t => ((window.APP_CONFIG && window.APP_CONFIG.supabaseUrl) || "https://sbxvlviiuuwcnnfaaqam.supabase.co") + "/functions/v1/cal?t=" + t;
+const calWebcal = t => calHttp(t).replace(/^https?:/, "webcal:");
+function calEvents() {
+  const plan = activePlan(); if (!plan) return [];
+  const today = dayStart(Date.now()), from = addDays(today, -28), to = addDays(today, 150), out = [];
+  const mine = S.logs.filter(l => l.planId === plan.id), skipEx = x => /^(Motor Control|Dekompression)/.test(x.name);
+  if (plan.weeks) {
+    const done = new Set(mine.map(l => l.dayIdx));
+    plan.weeks.forEach((w, wi) => w.sessions.forEach((s, si) => { const d = progDate(plan, wi, s); if (d < from || d >= to || isSkipped(plan, wi, si)) return;
+      out.push({ day: d, done: done.has(wi * 100 + si), name: s.name, desc: w.label + "\n" + s.ex.filter(x => !skipEx(x)).map(x => swapName(plan, wi, x.name) + ": " + x.sets + " × " + x.reps).join("\n") }); }));
+  } else if (plan.days && plan.days.length && isCal(plan)) {
+    for (let t = from; t < to; t = addDays(t, 1)) { if (isCycle(plan) && t < dayStart(plan.anchor)) continue; const d = plan.days[calIdx(plan, t)]; if (!d || d.rest) continue;
+      out.push({ day: t, done: mine.some(l => dayStart(l.at) === t), name: d.name, desc: plan.name + "\n" + (d.exercises || []).map(x => x.name + (x.sets ? ": " + x.sets + " × " + (x.reps || "–") : "")).join("\n") }); }
+  }
+  const time = calCfg() && calCfg().time, [h, m] = (time || "0:0").split(":").map(Number);
+  return out.map(e => { const st = time ? new Date(e.day).setHours(h || 0, m || 0, 0, 0) : null;
+    return { date: isoDate(e.day), ...(st ? { start: st } : {}), title: (e.done ? "✓ " : "") + "Training: " + e.name, desc: e.desc + "\n\nÖffnen: JV Coaching" }; });
+}
+let calBusy = false;
+async function syncCalendar(force) {
+  const c = calCfg(); if (calBusy || !S.db || !S.uid || !c || !c.token) return;
+  const events = calEvents(), sig = JSON.stringify([c.token, events]), key = "tt-cal-sig-" + S.uid;
+  if (!force && lsGet(key, null) === sig) return;
+  calBusy = true;
+  try { await S.db.doc(me() + "/push/calendar").set({ token: c.token, events, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin", updated: Date.now() }); lsSet(key, sig); } catch (e) {} finally { calBusy = false; }
+}
+function calendarCard() {
+  const c = calCfg(), box = el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Kalender" }));
+  if (!c || !c.token) {
+    box.append(el("p", { class: "small-t muted", style: "margin:0", text: "Trag deine Trainingstage automatisch in deinen Kalender ein (iPhone oder Google). Änderungen am Plan werden übernommen." }),
+      el("button", { class: "small primary", onclick: async () => { const b = new Uint8Array(24); crypto.getRandomValues(b); const token = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        await writeProfile({ cal: { token, time: "" } }); await syncCalendar(true); render(); } }, "Kalender verbinden"));
+    return box;
+  }
+  let time = c.time || "";
+  const tin = el("input", { id: "cal-time", type: "time", value: time, style: "max-width:8rem", "aria-label": "Uhrzeit der Termine", oninput: e => time = e.target.value });
+  const copy = async () => { try { await navigator.clipboard.writeText(calHttp(c.token)); toast("Link kopiert"); } catch (e) { prompt("Kalender-Link kopieren:", calHttp(c.token)); } };
+  box.append(el("p", { class: "small-t muted", style: "margin:0", text: "Wähle deinen Kalender. Er abonniert deine Trainings und aktualisiert sie automatisch (iPhone meist innerhalb weniger Stunden, Google kann bis zu einem Tag brauchen)." }),
+    el("div", { class: "row" },
+      el("a", { class: "btn small primary", href: calWebcal(c.token) }, "iPhone-Kalender"),
+      el("a", { class: "btn small primary", href: "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(calWebcal(c.token)), target: "_blank", rel: "noopener" }, "Google Kalender"),
+      el("button", { class: "small ghost", onclick: copy }, "Link kopieren")),
+    el("div", { class: "row", style: "align-items:center" }, el("label", { for: "cal-time", class: "small-t muted", style: "margin:0" }, "Uhrzeit (leer = ganztägig)"), tin,
+      el("button", { class: "small", onclick: () => writeProfile({ cal: { token: c.token, time } }).then(() => syncCalendar(true)).then(() => { toast("Kalender aktualisiert"); render(); }) }, "Speichern")),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Der Link ist privat: Wer ihn hat, sieht deine Trainingstermine. Erledigte Trainings bekommen ein ✓." }),
+    el("button", { class: "small ghost danger", onclick: async () => { await S.db.doc(me() + "/push/calendar").delete().catch(() => {}); lsSet("tt-cal-sig-" + S.uid, null); await writeProfile({ cal: null }); toast("Kalender getrennt; der alte Link funktioniert nicht mehr"); render(); } }, "Trennen"));
   return box;
 }
 
