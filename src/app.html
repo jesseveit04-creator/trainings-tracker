@@ -1400,7 +1400,7 @@ const P_GOALS = {
 const P_SCOPES = {
   dl: { label: "Nur Deadlift", sub: "Alle Hauptübungen sind Deadlift-Varianten, Kniebeugen nur unterstützend" },
   lower: { label: "Unterkörper", sub: "Deadlift und Kniebeuge werden beide periodisiert" },
-  full: { label: "Ganzer Körper", sub: "Deadlift, Kniebeuge, Bankdrücken und Schulterdrücken/Klimmzug" }
+  full: { label: "Ganzer Körper", sub: "Deadlift, Kniebeuge, Bankdrücken und Schulterdrücken/Klimmzug; Ergänzungen ausgewogen für Ober- und Unterkörper (Empfehlung)" }
 };
 const P_HYP = {
   anaconda: { label: "Anaconda-Protokoll", sub: "2 Übungen à 10×10 pro Tag, 75 s Pause, max. 55 min, Tabata zum Schluss" },
@@ -1580,7 +1580,7 @@ function norwWeek(c, i) {
   const support = full ? [["Glute Ham Raise", "Trizepsdrücken über Kopf"], ["Plyometrie: Box Jump", "Kurzhantelrudern"], ["Beinbeuger", "Klimmzüge"], ["Pallof Press", "Griffkraft: Stange halten"]]
     : [["Iso Clam", "Glute Ham Raise"], ["Plyometrie: Box Jump", "Kurzhantelrudern"], ["Klimmzüge", "Beinbeuger"], ["Pallof Press", "Griffkraft: Stange halten"]];
   const assist = [["Iso Clam", "Face Pulls"], ["Partial Get-up", "Serrano Press"], ["Reverse Hyperextension", "Kniende Windmühle"], ["Bizeps-Curls", "Trizepsdrücken"]];
-  if (!full) assist[0] = ["Incline Back Extension", "Face Pulls"];
+  if (!full) assist[0] = ["Incline Back Extension", "Hip Raise"]; /* lower-body focus (Nur Deadlift / Unterkörper) stays leg-heavy on purpose */
   const names = ["Deadlift & " + (c.scope === "full" ? "Bankdrücken" : "Frontkniebeuge"), c.scope === "dl" ? "Deadlift-Defizit & Oberkörper" : "Kniebeuge & Oberkörper", c.scope === "full" ? "Hüftstreckung & Schrägbank" : "Deadlift erhöht & Kniebeuge", c.scope === "full" ? "Frontkniebeuge & Klimmzug" : "Hüftstreckung & Oberkörper"];
   const wkNote = i === 0 || i === 4 ? "Submaximales Gewicht, alle Sätze gleich schwer, damit Fortschritt möglich bleibt." : i === 3 || i === 7 ? "Nur 2 Sätze, dafür auf das Maximum der Woche steigern (nicht ausmaxen)." : "Gewicht gegenüber letzter Woche leicht steigern.";
   return { block: "norw", label: "Norwegischer Block · Phase " + (ph + 1) + ", Woche " + (i % 4 + 1), note: wkNote + " Hauptübungen " + sets + "×" + reps + " bei " + pct + " % 1RM; Assistenz " + aS + "×" + aR + ". 3 Wochen Geduld, eine Woche Spaß.", sessions:
@@ -1780,7 +1780,7 @@ const nextMonday = () => { const t = dayStart(Date.now()); return wdIdx(t) === 0
 
 /* ---------- Kraftblock builder ---------- */
 function openProgram(plan, target) {
-  const cfg = plan ? clone(plan.cfg) : { goal: "max", scope: "dl", hyp: "anaconda", hypWeeks: 3, norw: 8, supra: "none", tests: true, conj: [], rm: { dl: "", sq: "", bp: "" } };
+  const cfg = plan ? clone(plan.cfg) : { goal: "max", scope: "full", hyp: "anaconda", hypWeeks: 3, norw: 8, supra: "none", tests: true, conj: [], rm: { dl: "", sq: "", bp: "" } };
   if (!cfg.conj) cfg.conj = CONJ_DEF[cfg.scope].slice();
   ui.pg = { id: plan ? plan.id : null, created: plan ? plan.created : null, name: plan ? plan.name : "", anchor: plan ? plan.anchor : nextMonday(), cfg, target: target ? target.id : null, targetName: target ? target.name : null, err: "", pw: 0 };
   ui.screen = "program"; renderProgramBuilder(); window.scrollTo(0, 0);
