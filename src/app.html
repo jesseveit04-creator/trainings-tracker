@@ -1990,7 +1990,7 @@ const swapName = (plan, wi, nm) => { const m = (plan.swaps || {})[periodStart(pl
 const canSwap = (plan, wi, x) => periodStart(plan, wi) === wi && !/test/.test(plan.weeks[wi].block) && !x.unit && !/^(Motor Control|Dekompression)/.test(x.name);
 function startProgramSession(plan, wi, si) {
   const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
-  ui.ses = { planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
+  ui.ses = { v2: true, planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
     exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg), nm = swapName(plan, wi, x.name), src = { ...x, rm };
       const e = { name: nm, target: x.sets + " × " + x.reps, info: exInfo({ ...x, name: nm }, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
       ...(canSwap(plan, wi, x) ? { swap: true, orig: x.name, src } : {}),
@@ -2099,7 +2099,7 @@ function lastFor(name) {
 }
 function startSession(plan, dayIdx) {
   const d = plan.days[dayIdx], R = S.rules, rt = R.rirMin === R.rirMax ? String(R.rirMin) : R.rirMin + "–" + R.rirMax;
-  ui.ses = { planId: plan.id, planName: plan.name, dayIdx, dayName: (isWeekly(plan) ? WDS[dayIdx % 7] + " · " : "") + d.name, at: Date.now(),
+  ui.ses = { v2: true, planId: plan.id, planName: plan.name, dayIdx, dayName: (isWeekly(plan) ? WDS[dayIdx % 7] + " · " : "") + d.name, at: Date.now(),
     exercises: d.exercises.map(x => {
       const types = Array.isArray(x.types) && x.types.length ? x.types : Array.from({ length: x.sets }, () => "A");
       const nW = types.filter(t => t === "W").length, nA = types.length - nW, goal = REP_CHOICES.includes(+x.reps) ? +x.reps : null;
@@ -2111,8 +2111,21 @@ function startSession(plan, dayIdx) {
 }
 function persistSes() { lsSet("tt-session-" + S.uid, ui.ses); }
 function openSession() { ui.screen = "session"; persistSes(); renderSession(); window.scrollTo(0, 0); }
+/* drafts started before an update: add swap fields and tempo/technique info once */
+function upgradeSes(s) {
+  if (s.v2 || s.test) return;
+  const plan = S.plans.find(q => q.id === s.planId);
+  if (plan && plan.weeks && s.dayIdx >= 0) {
+    const wi = Math.floor(s.dayIdx / 100), wk = plan.weeks[wi], ps = wk && wk.sessions[s.dayIdx % 100];
+    if (ps) s.exercises.forEach(x => { const px = ps.ex.find(y => y.name === x.name || swapName(plan, wi, y.name) === x.name); if (!px) return;
+      x.info = exInfo({ ...px, name: x.name }, plan.cfg.rm);
+      if (!x.swap && canSwap(plan, wi, px)) Object.assign(x, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); });
+  } else if (plan && plan.days) s.exercises.forEach(x => { if (!x.info) x.info = exInfo({ name: x.name, reps: "" }); });
+  else if (!plan) return; /* plans not loaded yet: try again on the next render */
+  s.v2 = true; persistSes();
+}
 function renderSession() {
-  const s = ui.ses;
+  const s = ui.ses; upgradeSes(s);
   const w = el("div", { class: "wrap" });
   w.append(el("header", { class: "top" }, el("div", { class: "mark" }, el("span", { class: "eyebrow", text: s.planName + " · seit " + ftime(s.at) }), el("h1", { text: s.dayName }))));
   if (s.exercises.some(x => /Tempo /.test(x.info || ""))) w.append(el("p", { class: "small-t muted", style: "margin:0 0 4px", text: TEMPO_HELP }));
