@@ -2188,8 +2188,8 @@ function adjustKg(kg, rir, tgt, bw) {
 }
 const histLogs = () => ui.ses && ui.ses.editId ? S.logs.filter(l => l.at < ui.ses.at) : S.logs;
 function lastNFor(name, n) {
-  const k = name.toLowerCase(), out = [];
-  for (const l of histLogs()) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
+  const k = exBare(name).toLowerCase(), out = [];
+  for (const l of histLogs()) { const x = (l.exercises || []).find(e => exBare(e.name).toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
   return out;
 }
 /* Ober- oder Unterkörper: erst am Übungsnamen, sonst an der Einheit */
@@ -2241,8 +2241,8 @@ function bestCm(name) {
   return best;
 }
 function lastFor(name) {
-  const n = name.toLowerCase();
-  for (const l of histLogs()) { const x = (l.exercises || []).find(e => e.name.toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps) }; }
+  const n = exBare(name).toLowerCase();
+  for (const l of histLogs()) { const x = (l.exercises || []).find(e => exBare(e.name).toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps) }; }
   return null;
 }
 function startSession(plan, dayIdx) {
@@ -2259,16 +2259,26 @@ function startSession(plan, dayIdx) {
 }
 function persistSes() { if (ui.ses && ui.ses.editId) return; lsSet("tt-session-" + S.uid, ui.ses); }
 /* re-open a saved training for corrections; Kraftblock exercises can still be swapped if it was in the first week of a period */
+const EX_PFX = /^((Support|Assistenz): |[A-E]\d? )/;
+const exPrefix = n => (EX_PFX.exec(n || "") || [""])[0];
+const exBare = n => String(n || "").replace(EX_PFX, "").trim();
+function matchPlanEx(plan, wi, ps, names) {
+  const used = new Set(), out = names.map(() => null), core = n => exBare(n).toLowerCase();
+  const tests = [(y, n) => y.name === n || swapName(plan, wi, y.name) === n, (y, n) => core(y.name) === core(n) || core(swapName(plan, wi, y.name)) === core(n),
+    (y, n) => { const a = core(y.name), b = core(n); return a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a)); }];
+  for (const t of tests) names.forEach((n, k) => { if (out[k] || /^(Motor Control|Dekompression)/.test(n)) return; const y = ps.ex.find(y => !used.has(y) && t(y, n)); if (y) { out[k] = y; used.add(y); } });
+  return out;
+}
 function editLog(l) {
   const plan = S.plans.find(q => q.id === l.planId), wi = Math.floor((l.dayIdx || 0) / 100), wk = plan && plan.weeks && l.dayIdx >= 0 ? plan.weeks[wi] : null, ps = wk && wk.sessions[l.dayIdx % 100];
   ui.ses = { v2: true, editId: l.id, editEnd: l.end, planId: l.planId, planName: l.planName, dayIdx: l.dayIdx, dayName: l.dayName, at: l.at, note: l.note || "", ...(l.test ? { test: l.test } : {}),
-    exercises: (l.exercises || []).map(x => {
+    exercises: (l.exercises || []).map((x, k, all) => {
       const cm = x.unit === "cm" || x.unit === "s";
       const e = { name: x.name, target: x.target || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
         sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
           : { kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, cm: "" }) };
       if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
-      const px = ps && ps.ex.find(y => y.name === x.name || swapName(plan, wi, y.name) === x.name);
+      const px = ps && (all.__m || (all.__m = matchPlanEx(plan, wi, ps, all.map(z => z.name))))[k];
       if (px) { e.info = exInfo({ ...px, name: x.name }, plan.cfg.rm); if (canSwap(plan, wi, px)) return Object.assign(e, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); }
       else e.info = exInfo({ name: x.name, reps: "" });
       return Object.assign(e, { swap: true, planSwap: false, orig: x.name, src: { name: x.name, reps: "" } }); }) };
@@ -2281,7 +2291,8 @@ function upgradeSes(s) {
   const plan = S.plans.find(q => q.id === s.planId);
   if (plan && plan.weeks && s.dayIdx >= 0) {
     const wi = Math.floor(s.dayIdx / 100), wk = plan.weeks[wi], ps = wk && wk.sessions[s.dayIdx % 100];
-    if (ps) s.exercises.forEach(x => { const px = ps.ex.find(y => y.name === x.name || swapName(plan, wi, y.name) === x.name); if (!px) return;
+    const mm = ps ? matchPlanEx(plan, wi, ps, s.exercises.map(z => z.name)) : [];
+    if (ps) s.exercises.forEach((x, k) => { const px = mm[k]; if (!px) return;
       x.info = exInfo({ ...px, name: x.name }, plan.cfg.rm);
       if (!x.swap && canSwap(plan, wi, px)) Object.assign(x, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); });
   } else if (plan && plan.days) s.exercises.forEach(x => { if (!x.info) x.info = exInfo({ name: x.name, reps: "" }); });
@@ -2341,8 +2352,9 @@ function renderSession() {
       tb.append(tr);
     });
     w.append(el("div", { class: "card" },
-      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : "Übung (in der 1. Einheit der Periode an dein Gym anpassbar" + (x.name !== x.orig ? ", geplant: " + x.orig : "")) + ")" }),
-          el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.name, placeholder: x.orig, onchange: e => { x.name = e.target.value.trim() || x.orig; e.target.value = x.name;
+      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt für alle folgenden Trainings dieser Phase" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
+          el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
+            const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
             x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
           el("span", { class: "small-t muted", style: "display:block;margin-top:2px", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") }))
       : x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
