@@ -23,6 +23,11 @@ Deno.serve(async req => {
   const { data, error } = await sb.from("docs").select("path,data").like("path", "clients/%/push/calendar").eq("data->>token", t).limit(1);
   if (error) return new Response("error", { status: 500 });
   if (!data || !data.length) return new Response("not found", { status: 404 });
+  // Abruf protokollieren (hilft bei der Fehlersuche: hat der Kalender den Link je abgerufen?)
+  const statPath = data[0].path.replace(/calendar$/, "calstat");
+  const { data: st } = await sb.from("docs").select("data").eq("path", statPath).maybeSingle();
+  const prev = (st && st.data) || {};
+  await sb.from("docs").upsert({ path: statPath, data: { last: Date.now(), ua: (req.headers.get("user-agent") || "").slice(0, 160), n: (+prev.n || 0) + 1, first: prev.first || Date.now() } });
   const doc = data[0].data || {}, events = Array.isArray(doc.events) ? doc.events : [], now = utc(Date.now());
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//JV Coaching//Training//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "X-WR-CALNAME:JV Coaching Training", "X-WR-TIMEZONE:" + (doc.tz || "Europe/Berlin"), "REFRESH-INTERVAL;VALUE=DURATION:PT3H", "X-PUBLISHED-TTL:PT3H"];

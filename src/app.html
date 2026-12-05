@@ -1020,11 +1020,23 @@ function calendarCard() {
   let time = c.time || "";
   const tin = el("input", { id: "cal-time", type: "time", value: time, style: "max-width:8rem", "aria-label": "Uhrzeit der Termine", oninput: e => time = e.target.value });
   const copy = async () => { try { await navigator.clipboard.writeText(calHttp(c.token)); toast("Link kopiert"); } catch (e) { prompt("Kalender-Link kopieren:", calHttp(c.token)); } };
-  box.append(el("p", { class: "small-t muted", style: "margin:0", text: "Wähle deinen Kalender. Er abonniert deine Trainings und aktualisiert sie automatisch (iPhone meist innerhalb weniger Stunden, Google kann bis zu einem Tag brauchen)." }),
-    el("div", { class: "row" },
-      el("a", { class: "btn small primary", href: calWebcal(c.token) }, "iPhone-Kalender"),
-      el("a", { class: "btn small primary", href: "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(calWebcal(c.token)), target: "_blank", rel: "noopener" }, "Google Kalender"),
-      el("button", { class: "small ghost", onclick: copy }, "Link kopieren")),
+  const steps = list => el("ol", { class: "small-t", style: "margin:0;padding-left:1.2rem;display:grid;gap:2px" }, list.map(t => el("li", { text: t })));
+  const ios = isIOS();
+  const stat = el("p", { class: "small-t muted", style: "margin:0" });
+  S.db.doc(me() + "/push/calstat").get().then(d => { const v = d.exists && d.data(); stat.textContent = v && v.last ? "Zuletzt von einem Kalender abgerufen: " + fdate(v.last) + " " + ftime(v.last) + "." : "Noch von keinem Kalender abgerufen. Nach dem Abonnieren erscheint hier die Zeit des letzten Abrufs."; }).catch(() => {});
+  const iphone = el("details", { open: ios ? "" : null }, el("summary", { style: "font-weight:600;cursor:pointer" }, "iPhone-Kalender"),
+    el("div", { class: "stack", style: "gap:6px;margin-top:6px" },
+      el("p", { class: "small-t muted", style: "margin:0", text: "Zuverlässigster Weg (dauert 1 Minute):" }),
+      steps(["Unten auf „Link kopieren“ tippen.", "Die App Einstellungen öffnen → Apps → Kalender → Kalender-Accounts (bei älterem iOS: Einstellungen → Kalender → Accounts).", "„Account hinzufügen“ → „Andere“ → „Kalenderabo hinzufügen“.", "Link einfügen → „Weiter“ → „Sichern“.", "In der Kalender-App unten auf „Kalender“ tippen und „JV Coaching Training“ anhaken."]),
+      el("div", { class: "row" }, el("button", { class: "small primary", onclick: copy }, "Link kopieren"), el("a", { class: "btn small", style: "background:transparent;color:var(--ink);border-color:var(--line)", href: calWebcal(c.token) }, "Direkt abonnieren"))));
+  const google = el("details", { open: ios ? null : "" }, el("summary", { style: "font-weight:600;cursor:pointer" }, "Google Kalender"),
+    el("div", { class: "stack", style: "gap:6px;margin-top:6px" },
+      el("p", { class: "small-t muted", style: "margin:0", text: "Google erlaubt das Abonnieren nur am Computer, nicht in der Handy-App:" }),
+      steps(["Am Computer calendar.google.com öffnen (oder unten den Knopf am Computer antippen).", "Links neben „Weitere Kalender“ auf „+“ → „Per URL“.", "Den kopierten Link einfügen → „Kalender hinzufügen“.", "Danach erscheint er auch in der Google-Kalender-App auf dem Handy (falls nicht: in der App unter Einstellungen den Kalender einblenden)."]),
+      el("div", { class: "row" }, el("button", { class: "small primary", onclick: copy }, "Link kopieren"),
+        el("a", { class: "btn small", style: "background:transparent;color:var(--ink);border-color:var(--line)", href: "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(calHttp(c.token)), target: "_blank", rel: "noopener" }, "Google Kalender öffnen"))));
+  box.append(el("p", { class: "small-t muted", style: "margin:0", text: "Dein Kalender abonniert deine Trainings und aktualisiert sie automatisch (iPhone meist innerhalb weniger Stunden, Google bis zu einem Tag)." }),
+    iphone, google, stat,
     el("div", { class: "row", style: "align-items:center" }, el("label", { for: "cal-time", class: "small-t muted", style: "margin:0" }, "Uhrzeit (leer = ganztägig)"), tin,
       el("button", { class: "small", onclick: () => writeProfile({ cal: { token: c.token, time } }).then(() => syncCalendar(true)).then(() => { toast("Kalender aktualisiert"); render(); }) }, "Speichern")),
     el("p", { class: "small-t muted", style: "margin:0", text: "Der Link ist privat: Wer ihn hat, sieht deine Trainingstermine. Erledigte Trainings bekommen ein ✓." }),
