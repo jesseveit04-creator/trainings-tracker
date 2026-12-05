@@ -714,6 +714,7 @@ async function init() {
   const t = setTimeout(() => { S.note = "Deine Daten sind gerade nicht erreichbar. Die Anzeige aktualisiert sich, sobald die Verbindung steht."; render(); }, 10000);
   const fresh = snap => { if (!snap.metadata.fromCache) { clearTimeout(t); S.note = ""; } };
   const fail = e => { clearTimeout(t); S.note = "Daten konnten nicht geladen werden (" + ((e && e.code) || "Fehler") + "). Lade die Seite später neu."; S.profileLoaded = S.clientsLoaded = true; render(); };
+  db.doc("config/videos").onSnapshot(s => { S.videos = s.exists ? clone(s.data()) : {}; if (ui.screen === "session") renderSession(); else render(); }, () => {});
   db.doc("config/kraftblock").onSnapshot(s => { fresh(s); S.kbTpl = s.exists ? clone(s.data()) : null; S.kbTplLoaded = true; }, () => {});
   db.doc("config/rules").onSnapshot(s => { fresh(s); S.rules = s.exists ? { ...clone(DEFAULT_RULES), ...clone(s.data()) } : clone(DEFAULT_RULES); S.rulesLoaded = true; render(); }, fail);
   db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null;
@@ -1105,6 +1106,40 @@ const PAIN_PLANS = {
       PK("Dehnen: Quadrizeps stehend", 2, "45 s je Seite", "Ferse zum Gesäß, Knie zeigt nach unten, Becken aufrichten, Knie bleiben nebeneinander", "s"),
       PK("Dehnen: Wade an der Wand", 2, "45 s je Seite", "Hände an der Wand, hinteres Bein gestreckt, Ferse am Boden, Hüfte nach vorn schieben", "s")] }
 };
+/* Übungsvideos: config/videos { "<übung klein>": { url, path, at } }, für alle Kunden sichtbar, hochladen nur Trainer */
+const vidKey = n => exBare(n).toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
+let vidBusy = "";
+function videoBlock(name, canUpload) {
+  const v = (S.videos || {})[vidKey(name)], up = S.owner && canUpload;
+  if (!v && !up) return null;
+  const box = el("div", { class: "vid", style: "display:grid;gap:6px" });
+  if (v && v.url) {
+    const vid = el("video", { controls: "", playsinline: "", preload: "none", style: "width:100%;max-height:60vh;border-radius:10px;background:#000" });
+    box.append(el("details", { ontoggle: e => { if (e.target.open && !vid.src) vid.src = v.url; } }, el("summary", { class: "small-t", style: "cursor:pointer;font-weight:600" }, "▶ Video zur Ausführung"), vid));
+  }
+  if (up) {
+    const key = vidKey(name), busy = vidBusy === key;
+    const inp = el("input", { type: "file", accept: "video/*", hidden: true, onchange: async e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      if (f.size > 50 * 1024 * 1024) { toast("Video ist zu groß (max. 50 MB). Bitte kürzer aufnehmen oder in geringerer Auflösung."); return; }
+      vidBusy = key; renderSession();
+      try {
+        const st = await window.claude.use("storage"), ext = ((/\.([a-z0-9]{2,4})$/i.exec(f.name) || [])[1] || "mp4").toLowerCase();
+        const path = "uebungen/" + key.replace(/ /g, "-").replace(/[^a-z0-9-]/g, "") + "-" + Date.now() + "." + ext;
+        const url = await st.upload(path, f);
+        const all = { ...(S.videos || {}), [key]: { url, path, at: Date.now(), name: exBare(name) } };
+        await S.db.doc("config/videos").set(all); S.videos = all;
+        if (v && v.path && v.path !== path) st.remove(v.path).catch(() => {});
+        toast("Video gespeichert. Alle Kunden sehen es bei dieser Übung.");
+      } catch (err) { toast("Hochladen fehlgeschlagen: " + ((err && err.message) || "Fehler")); }
+      vidBusy = ""; renderSession(); } });
+    box.append(el("div", { class: "row", style: "gap:8px;align-items:center" },
+      el("button", { class: "small", disabled: busy, onclick: () => inp.click() }, busy ? "Lädt hoch…" : v ? "Video ersetzen" : "＋ Video hochladen"), inp,
+      v && !busy ? el("button", { class: "small ghost danger", onclick: async () => { const all = { ...(S.videos || {}) }; delete all[key];
+        try { await S.db.doc("config/videos").set(all); S.videos = all; (await window.claude.use("storage")).remove(v.path).catch(() => {}); toast("Video gelöscht"); } catch (e) { toast("Löschen fehlgeschlagen"); } renderSession(); } }, "Video löschen") : null));
+  }
+  return box;
+}
 function startPainkiller(key) {
   const P = PAIN_PLANS[key];
   ui.ses = { v2: true, planId: "pk-" + key, planName: "Painkiller", dayIdx: -1, dayName: "Painkiller · " + P.title, at: Date.now(), note: "",
@@ -1124,7 +1159,7 @@ function painCard() {
         el("button", { class: "small" + (last && next > today ? "" : " primary"), onclick: () => startPainkiller(k) }, "Starten")),
       el("details", {}, el("summary", { class: "small-t", style: "cursor:pointer" }, "Was steckt dahinter?"),
         el("p", { class: "small-t muted", style: "margin:6px 0" , text: P.why }),
-        el("ul", { class: "small-t", style: "margin:0;padding-left:1.1rem" }, P.ex.map(x => el("li", { text: x.name + ": " + x.sets + " × " + x.reps }))))));
+        el("ul", { class: "small-t", style: "margin:0;padding-left:1.1rem" }, P.ex.map(x => el("li", { text: x.name + ": " + x.sets + " × " + x.reps + ((S.videos || {})[vidKey(x.name)] ? " ▶" : "") }))))));
   });
   return box;
 }
@@ -2530,6 +2565,7 @@ function renderSession() {
           el("datalist", { id: "alts-" + x.cat }, (LIFT_ALTS[x.cat] || []).map(n => el("option", { value: n }))))
         : el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
       x.info ? el("div", { class: "last", text: x.info }) : null,
+      videoBlock(x.name, /^pk-/.test(s.planId)),
       isBW(x.name) && hasRir ? el("label", { class: "row", style: "align-items:center;gap:8px", for: "se-" + i + "-bw" }, el("span", { class: "small-t muted", text: "Körpergewicht (kg)" }),
         el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
           onchange: e => { const v = numOf(e.target.value); if (v > 0) writeProfile({ bodyweight: v }).then(() => renderSession()); } }),
@@ -2800,7 +2836,11 @@ init();
     const coach = !!co, db = makeDb();
     const userApi = { id: async () => user.id, isOwner: async () => coach, canEdit: async () => coach, can: async () => null, me: async () => ({ id: user.id, name: "", email: user.email, isOwner: coach, canEdit: coach, avatarUrl: "", color: "" }) };
     const fnApi = { invoke: async (name, body) => { const { data, error } = await sb.functions.invoke(name, { body }); if (error) throw error; return data; } };
-    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : null };
+    /* Videos (öffentlicher Bucket "videos", hochladen nur Trainer) */
+    const storageApi = {
+      upload: async (path, file) => { const { error } = await sb.storage.from("videos").upload(path, file, { contentType: file.type || "video/mp4", upsert: true, cacheControl: "31536000" }); if (error) throw error; return sb.storage.from("videos").getPublicUrl(path).data.publicUrl; },
+      remove: async path => { await sb.storage.from("videos").remove([path]); } };
+    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : n === "storage" ? storageApi : null };
     box.replaceChildren(h("div", { class: "userbar" }, h("span", { text: user.email + (coach ? " · Trainer" : "") }), h("button", { class: "small ghost", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Abmelden")));
     appEl.hidden = false;
     window.startApp();

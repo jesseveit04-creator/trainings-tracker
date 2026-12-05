@@ -69,7 +69,11 @@
     const coach = !!co, db = makeDb();
     const userApi = { id: async () => user.id, isOwner: async () => coach, canEdit: async () => coach, can: async () => null, me: async () => ({ id: user.id, name: "", email: user.email, isOwner: coach, canEdit: coach, avatarUrl: "", color: "" }) };
     const fnApi = { invoke: async (name, body) => { const { data, error } = await sb.functions.invoke(name, { body }); if (error) throw error; return data; } };
-    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : null };
+    /* Videos (öffentlicher Bucket "videos", hochladen nur Trainer) */
+    const storageApi = {
+      upload: async (path, file) => { const { error } = await sb.storage.from("videos").upload(path, file, { contentType: file.type || "video/mp4", upsert: true, cacheControl: "31536000" }); if (error) throw error; return sb.storage.from("videos").getPublicUrl(path).data.publicUrl; },
+      remove: async path => { await sb.storage.from("videos").remove([path]); } };
+    window.claude = { use: async n => n === "db" ? db : n === "user" ? userApi : n === "fn" ? fnApi : n === "storage" ? storageApi : null };
     box.replaceChildren(h("div", { class: "userbar" }, h("span", { text: user.email + (coach ? " · Trainer" : "") }), h("button", { class: "small ghost", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Abmelden")));
     appEl.hidden = false;
     window.startApp();
