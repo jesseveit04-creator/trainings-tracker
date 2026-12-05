@@ -714,12 +714,13 @@ async function init() {
   const t = setTimeout(() => { S.note = "Deine Daten sind gerade nicht erreichbar. Die Anzeige aktualisiert sich, sobald die Verbindung steht."; render(); }, 10000);
   const fresh = snap => { if (!snap.metadata.fromCache) { clearTimeout(t); S.note = ""; } };
   const fail = e => { clearTimeout(t); S.note = "Daten konnten nicht geladen werden (" + ((e && e.code) || "Fehler") + "). Lade die Seite später neu."; S.profileLoaded = S.clientsLoaded = true; render(); };
+  db.doc("config/kraftblock").onSnapshot(s => { fresh(s); S.kbTpl = s.exists ? clone(s.data()) : null; S.kbTplLoaded = true; }, () => {});
   db.doc("config/rules").onSnapshot(s => { fresh(s); S.rules = s.exists ? { ...clone(DEFAULT_RULES), ...clone(s.data()) } : clone(DEFAULT_RULES); S.rulesLoaded = true; render(); }, fail);
   db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null;
     if (!S.profileLoaded && owner && ui.autoTab && S.profile && S.profile.active) ui.tab = "train";
     S.profileLoaded = true; render(); }, fail);
-  db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); render(); }, fail);
-  db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); render(); }, fail);
+  db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); S.plansLoaded = true; render(); }, fail);
+  db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.logsLoaded = true; render(); }, fail);
   if (owner) db.collection("clients").onSnapshot(s => { fresh(s); S.clients = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.clientsLoaded = true; render(); }, fail);
 }
 
@@ -757,7 +758,7 @@ function render() {
   else if (ui.tab === "history") renderHistory(w, S.logs, true);
   else { renderTrain(w); w.append(reminderCard(), calendarCard()); }
   app.replaceChildren(w);
-  syncReminders(); syncCalendar();
+  syncReminders(); syncCalendar(); syncKbTpl();
 }
 
 /* ---------- onboarding ---------- */
@@ -1158,6 +1159,7 @@ function renderPlans(w) {
   if (!S.plans.length) { w.append(el("div", { class: "empty" }, el("p", { text: "Noch kein Plan. Ein neuer Plan fragt die Trainingshäufigkeit ab und hilft dir, jeden Tag passend zu belegen." }))); return; }
   const act = activePlan();
   for (const p of S.plans) w.append(planCard(p, p === act, true));
+  if (S.owner && S.plans.some(p => p.weeks)) w.append(kbTplCard());
 }
 function layoutLines(p) {
   if (isWeekly(p)) {
@@ -1924,10 +1926,62 @@ function hypWeekCustom(c, i, n) {
   return { ...b, ...(c8 ? { len: 8 } : {}), note: b.note + " Split: " + split + ", " + (c8 ? "6 Einheiten in 8 Tagen (3 Tage Training, 1 Tag Pause, 3 Tage Training, 1 Tag Pause)" : c.hypFreq + " Einheiten pro Woche") + "; die Einheiten laufen der Reihe nach durch.", sessions };
 }
 function genProgram(c) {
-  const weeks = genProgramRaw(c);
+  const weeks = applyKbTpl(genProgramRaw(c));
   if (!c.compact) return weeks;
   let hi = 0;
   return weeks.map(w => compactWeek(w, c, w.block === "hyp" ? hi++ : 0));
+}
+/* ---------- Kraftblock-Vorlage des Trainers ----------
+   config/kraftblock { rename: { planName: neuerName }, drop: [planName], keep: [...], noRename: [...] }
+   wird automatisch aus dem eigenen Kraftblock des Trainers abgeleitet (Tausche = rename, nie genutzte Übungen = drop)
+   und beim Erstellen jedes neuen Kraftblocks angewendet. Tests werden nie verändert. */
+const KB_FIXED = /^(Motor Control|Dekompression)/;
+function applyKbTpl(weeks) {
+  const t = S.kbTpl; if (!t) return weeks;
+  const ren = t.rename || {}, drop = new Set(t.drop || []);
+  return weeks.map(w => /test/.test(w.block) ? w : { ...w, sessions: w.sessions.map(se => ({ ...se, ex: se.ex.filter(x => !drop.has(x.name)).map(x => ren[x.name] ? { ...x, name: ren[x.name] } : x) })) });
+}
+function kbDerive() {
+  const plans = S.plans.filter(p => p.weeks).sort((a, b) => (a.updated || 0) - (b.updated || 0));
+  if (!plans.length) return null;
+  const rename = {}, seen = new Set(), used = new Set();
+  for (const plan of plans) {
+    const last = {}; for (const e of plan.swapList || []) if (!last[e.orig] || e.from >= last[e.orig].from) last[e.orig] = e;
+    Object.values(last).forEach(e => { if (KB_FIXED.test(e.orig)) return; if (e.name && e.name !== e.orig) rename[e.orig] = e.name; else delete rename[e.orig]; });
+    S.logs.filter(l => l.planId === plan.id && l.dayIdx >= 0 && !l.test).forEach(l => {
+      const wi = Math.floor(l.dayIdx / 100), wk = plan.weeks[wi], ps = wk && wk.sessions[l.dayIdx % 100]; if (!ps || /test/.test(wk.block)) return;
+      const m = matchPlanEx(plan, wi, ps, (l.exercises || []).map(x => x.name));
+      (l.exercises || []).forEach((x, k) => { const px = m[k]; if (!px || KB_FIXED.test(px.name)) return; seen.add(px.name); if (x.sets && x.sets.length) used.add(px.name); });
+    });
+  }
+  return { rename, drop: [...seen].filter(n => !used.has(n)).sort(), planId: plans[plans.length - 1].id };
+}
+let kbBusy = false;
+async function syncKbTpl() {
+  if (!S.owner || kbBusy || !S.db || !S.kbTplLoaded || !S.logsLoaded || !S.plansLoaded) return;
+  const d = kbDerive(); if (!d) return;
+  const cur = S.kbTpl || {}, keep = cur.keep || [], noRename = cur.noRename || [];
+  const rename = {}; Object.entries(d.rename).forEach(([k, v]) => { if (!noRename.includes(k)) rename[k] = v; });
+  const body = { rename, drop: d.drop.filter(n => !keep.includes(n)), keep, noRename, planId: d.planId };
+  if (JSON.stringify([cur.rename || {}, cur.drop || [], cur.keep || [], cur.noRename || []]) === JSON.stringify([body.rename, body.drop, keep, noRename])) return;
+  kbBusy = true;
+  try { await S.db.doc("config/kraftblock").set({ ...body, updated: Date.now() }); S.kbTpl = { ...body }; } catch (e) {} finally { kbBusy = false; }
+}
+function kbTplCard() {
+  const t = S.kbTpl || {}, d = kbDerive();
+  const keep = t.keep || [], noRename = t.noRename || [];
+  const setT = async patch => { const body = { ...t, ...patch, updated: Date.now() }; await write("kbtpl", () => S.db.doc("config/kraftblock").set(body)); S.kbTpl = body; await syncKbTpl(); render(); };
+  const ren = Object.entries((d && d.rename) || {}), drop = (d && d.drop) || [];
+  const line = (txt, btn, fn) => el("div", { class: "between", style: "gap:8px" }, el("span", { class: "small-t", text: txt }), el("button", { class: "small ghost", onclick: fn }, btn));
+  return el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Kraftblock-Vorlage für Kunden" }),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Neue Kraftblöcke deiner Kunden übernehmen automatisch deine Übungswahl: Übungen, die du in deinem Kraftblock tauschst, werden ersetzt; Übungen, die du in einem gespeicherten Training leer lässt, fallen raus. Bestehende Pläne bleiben unverändert." }),
+    ren.length || drop.length ? null : el("p", { class: "small-t muted", style: "margin:0", text: "Noch keine Änderungen gegenüber dem Standard." }),
+    ren.length ? el("strong", { class: "small-t", text: "Ersetzt" }) : null,
+    ren.map(([o, n]) => noRename.includes(o) ? line(exBare(o) + " → " + exBare(n) + " (nicht übernommen)", "Übernehmen", () => setT({ noRename: noRename.filter(x => x !== o) }))
+      : line(exBare(o) + " → " + exBare(n), "Nicht übernehmen", () => setT({ noRename: [...noRename, o] }))),
+    drop.length ? el("strong", { class: "small-t", text: "Fällt raus (von dir nicht genutzt)" }) : null,
+    drop.map(o => keep.includes(o) ? line(exBare(o) + " (bleibt drin)", "Rausnehmen", () => setT({ keep: keep.filter(x => x !== o) }))
+      : line(exBare(o), "Doch behalten", () => setT({ keep: [...keep, o] }))));
 }
 function genProgramRaw(c) {
   const weeks = [];
