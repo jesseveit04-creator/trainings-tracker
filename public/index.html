@@ -2553,7 +2553,15 @@ function renderSession() {
           oninput: e => { st.rir = e.target.value; persistSes(); refresh(); } })) : hasRir ? el("td") : null);
       tb.append(tr);
     });
-    w.append(el("div", { class: "card" },
+    const mv = d => { const k = i + d; if (k < 0 || k >= s.exercises.length) return; [s.exercises[i], s.exercises[k]] = [s.exercises[k], s.exercises[i]]; persistSes(); renderSession();
+      requestAnimationFrame(() => { const c = document.querySelectorAll(".sescard")[k]; if (c) c.scrollIntoView({ block: "center" }); }); };
+    w.append(el("div", { class: "card sescard" },
+      s.test ? null : el("div", { class: "row", style: "justify-content:space-between;align-items:center;gap:6px;margin:-4px 0 2px" },
+        el("span", { class: "muted small-t", text: "Übung " + (i + 1) + " von " + s.exercises.length + (x.added ? " · hinzugefügt" : "") }),
+        el("div", { class: "row", style: "gap:6px" },
+          el("button", { class: "small ghost", "aria-label": "Übung nach oben", disabled: i === 0, onclick: () => mv(-1) }, "↑"),
+          el("button", { class: "small ghost", "aria-label": "Übung nach unten", disabled: i === s.exercises.length - 1, onclick: () => mv(1) }, "↓"),
+          x.added ? el("button", { class: "small ghost danger", onclick: () => { s.exercises.splice(i, 1); persistSes(); renderSession(); } }, "Entfernen") : null)),
       x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt ab jetzt für alle folgenden Einheiten" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
@@ -2580,6 +2588,18 @@ function renderSession() {
         x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null)));
     refresh();
   });
+  if (!s.test) {
+    const addIn = el("input", { id: "se-add", list: "exlist", maxlength: "60", placeholder: "z. B. Seitheben" });
+    const add = () => { const nm = addIn.value.trim(); if (!nm) { addIn.focus(); return; }
+      const R = S.rules || DEFAULT_RULES, rt = R.rirMin === R.rirMax ? String(R.rirMin) : R.rirMin + "–" + R.rirMax;
+      const e = { name: nm, target: "3 Sätze (frei)", info: exInfo({ name: nm, reps: "" }), unit: null, rir: /^pk-/.test(s.planId) ? null : rt, rirSets: null, added: true,
+        sets: [0, 1, 2].map(() => ({ kg: "", reps: "", rir: "", cm: "" })) };
+      e.sug = s.editId ? null : nextSug(e); s.exercises.push(e); persistSes(); renderSession();
+      requestAnimationFrame(() => { const c = [...document.querySelectorAll(".sescard")].pop(); if (c) c.scrollIntoView({ block: "center" }); }); };
+    w.append(el("div", { class: "card" }, el("label", { for: "se-add" }, "Übung hinzufügen (nur in diesem Training)", addIn),
+      el("div", { class: "row" }, el("button", { class: "small", onclick: add }, "＋ Übung hinzufügen")),
+      el("p", { class: "small-t muted", style: "margin:0", text: "Mit ↑ ↓ an jeder Übung änderst du die Reihenfolge." })));
+  }
   w.append(el("label", { for: "se-note" }, "Notiz zum Training (optional)", el("textarea", { id: "se-note", rows: "2", maxlength: "500", oninput: e => { s.note = e.target.value; persistSes(); } }, s.note || "")));
   const err = el("span", { class: "err" });
   w.append(el("div", { class: "bar" }, el("div", { class: "inner" },
