@@ -728,7 +728,7 @@ function render() {
   else if (ui.tab === "rules") renderRulesView(w);
   else if (ui.tab === "plans") renderPlans(w);
   else if (ui.tab === "history") renderHistory(w, S.logs, true);
-  else { renderTrain(w); w.append(reminderCard(), calendarCard()); }
+  else { renderTrain(w); w.append(painCard(), reminderCard(), calendarCard()); }
   app.replaceChildren(w);
   syncReminders(); syncCalendar(); syncKbTpl();
 }
@@ -1042,6 +1042,62 @@ function calendarCard() {
       el("button", { class: "small", onclick: () => writeProfile({ cal: { token: c.token, time } }).then(() => syncCalendar(true)).then(() => { toast("Kalender aktualisiert"); render(); }) }, "Speichern")),
     el("p", { class: "small-t muted", style: "margin:0", text: "Der Link ist privat: Wer ihn hat, sieht deine Trainingstermine. Erledigte Trainings bekommen ein ✓." }),
     el("button", { class: "small ghost danger", onclick: async () => { await S.db.doc(me() + "/push/calendar").delete().catch(() => {}); lsSet("tt-cal-sig-" + S.uid, null); await writeProfile({ cal: null }); toast("Kalender getrennt; der alte Link funktioniert nicht mehr"); render(); } }, "Trennen"));
+  return box;
+}
+
+/* ---------- Painkiller: feste Mini-Pläne gegen Schmerzen (für alle gleich, jeden 2. Tag) ----------
+   Schulter/Nacken/BWS nach dem Upper-Crossed-Syndrom (Janda): verkürzt = Brust, oberer Trapez, Levator scapulae;
+   abgeschwächt = tiefe Halsbeuger, mittlerer/unterer Trapez, Serratus anterior.
+   Rücken (LWS) nach dem Lower-Crossed-Syndrom: verkürzt = Hüftbeuger, Rectus femoris, Rückenstrecker; abgeschwächt = Bauch, Gesäß.
+   Knie: Lower Crossed erweitert um Vastus medialis (VMO) und innere Beinbeuger (Semitendinosus/-membranosus). */
+const PK = (name, sets, reps, info, unit) => ({ name, sets, reps, info, ...(unit ? { unit } : {}) });
+const PAIN_PLANS = {
+  schulter: { title: "Schulter, Nacken & BWS", basis: "Upper-Crossed-Syndrom", why: "Rundrücken und vorgeschobener Kopf: Brust und oberer Trapez sind verkürzt, tiefe Halsbeuger, unterer Trapez und Serratus zu schwach. Wir kräftigen die Schwachen und dehnen die Verkürzten.",
+    ex: [PK("Chin Tucks (tiefe Halsbeuger)", 3, "10", "Rückenlage, Kinn gerade nach hinten ziehen (Doppelkinn), Kopf bleibt am Boden. Je Wdh. 5 s halten · 30 s Pause"),
+      PK("Prone Y-Raise (unterer Trapez)", 3, "12", "Tempo 2012 · Bauchlage auf Bank oder Boden, Daumen nach oben, Arme in Y-Position heben, Schulterblätter nach hinten-unten, oben 2 s halten · 45 s Pause"),
+      PK("Face Pull mit Außenrotation", 3, "15", "Tempo 2011 · Band/Kabel auf Augenhöhe zum Gesicht ziehen, Hände auseinander, am Ende Unterarme nach oben drehen · 45 s Pause"),
+      PK("Serratus Wall Slide", 3, "10", "Unterarme an die Wand, Band um die Handgelenke, Arme an der Wand nach oben schieben, oben Schulterblätter nach vorn-außen, Rippen unten · 45 s Pause"),
+      PK("Dehnen: Brust im Türrahmen", 2, "45 s je Seite", "Unterarm auf Schulterhöhe in den Türrahmen, Oberkörper vom Arm wegdrehen, ruhig atmen. Trag die Haltezeit in Sekunden ein", "s"),
+      PK("Dehnen: oberer Trapez & Levator scapulae", 2, "45 s je Seite", "Sitzend, eine Hand unter das Gesäß, Kopf zur Gegenseite neigen und leicht zur Achsel drehen, mit der anderen Hand sanft verstärken", "s"),
+      PK("Mobilisation: BWS-Extension auf der Faszienrolle", 2, "60 s", "Rolle quer unter die Brustwirbelsäule, Hände hinter den Kopf, Ellbogen zusammen, über die Rolle nach hinten strecken, Rolle in kleinen Schritten versetzen", "s")] },
+  ruecken: { title: "Rücken (LWS)", basis: "Lower-Crossed-Syndrom", why: "Hohlkreuz und nach vorn gekipptes Becken: Hüftbeuger und Rückenstrecker sind verkürzt, Bauch und Gesäß zu schwach. Wir stabilisieren den Rumpf, kräftigen das Gesäß und dehnen Hüftbeuger und Rückenstrecker.",
+    ex: [PK("Dead Bug", 3, "8 je Seite", "Rückenlage, LWS bleibt am Boden, gegengleich Arm und Bein strecken, dabei lang ausatmen (3 s) · 45 s Pause"),
+      PK("Glute Bridge mit Beckenaufrichtung", 3, "12", "Tempo 2021 · Becken zuerst einrollen (LWS an den Boden), dann über das Gesäß hochdrücken, oben 2 s halten, kein Hohlkreuz · 45 s Pause"),
+      PK("Bird Dog", 3, "8 je Seite", "Vierfüßlerstand, gegengleich Arm und Bein lang machen, Becken bleibt waagerecht, 3 s halten · 45 s Pause"),
+      PK("Side Plank (McGill)", 3, "20–30 s je Seite", "Seitstütz auf dem Unterarm, Körper in einer Linie, Hüfte hoch, ruhig atmen. Trag die Haltezeit ein", "s"),
+      PK("Dehnen: Hüftbeuger kniend", 2, "45 s je Seite", "Halbkniestand, Becken aufrichten (Gesäß anspannen), dann Hüfte leicht nach vorn schieben, Oberkörper aufrecht", "s"),
+      PK("Dehnen: Rectus femoris (Couch Stretch)", 2, "45 s je Seite", "Hinteres Knie an Wand oder Sofa, Fuß hochgestellt, Becken aufrichten, Oberkörper so aufrecht wie es geht", "s"),
+      PK("Dehnen: Kindhaltung (Rückenstrecker)", 2, "60 s", "Aus dem Vierfüßlerstand Gesäß zu den Fersen, Arme lang nach vorn, in den unteren Rücken atmen", "s")] },
+  knie: { title: "Knie", basis: "Lower-Crossed-Syndrom + VMO + innere Beinbeuger", why: "Knieschmerzen entstehen oft durch schwache Gesäß- und Oberschenkelinnenmuskeln (Vastus medialis) und verkürzte Hüftbeuger. Wir kräftigen VMO, innere Beinbeuger und Gesäß und dehnen Hüftbeuger, Quadrizeps und Wade.",
+    ex: [PK("Poliquin Step-up (VMO)", 3, "12 je Seite", "Tempo 3010 · Ferse auf kleiner Erhöhung (2–5 cm), Knie weit über die Zehen nach vorn schieben, nur über das Knie strecken bis ganz gerade, langsam ablassen · 60 s Pause"),
+      PK("Beinbeuger mit Knie-Innenrotation", 3, "10", "Tempo 3011 · Liegend am Gerät oder mit Band, Zehen nach innen drehen (innere Beinbeuger), oben 1 s halten, langsam ablassen · 60 s Pause"),
+      PK("Terminal Knee Extension mit Band", 3, "15 je Seite", "Band hinter dem Knie, aus leicht gebeugtem Knie gegen das Band ganz durchstrecken, Oberschenkel innen anspannen, 1 s halten · 45 s Pause"),
+      PK("Monster Walk mit Band (Gesäß)", 3, "15 Schritte je Seite", "Mini-Band über den Knien oder Füßen, leicht in die Hocke, seitlich gehen, Knie drücken nach außen, Oberkörper ruhig · 45 s Pause"),
+      PK("Dehnen: Hüftbeuger kniend", 2, "45 s je Seite", "Halbkniestand, Becken aufrichten (Gesäß anspannen), Hüfte leicht nach vorn schieben", "s"),
+      PK("Dehnen: Quadrizeps stehend", 2, "45 s je Seite", "Ferse zum Gesäß, Knie zeigt nach unten, Becken aufrichten, Knie bleiben nebeneinander", "s"),
+      PK("Dehnen: Wade an der Wand", 2, "45 s je Seite", "Hände an der Wand, hinteres Bein gestreckt, Ferse am Boden, Hüfte nach vorn schieben", "s")] }
+};
+function startPainkiller(key) {
+  const P = PAIN_PLANS[key];
+  ui.ses = { v2: true, planId: "pk-" + key, planName: "Painkiller", dayIdx: -1, dayName: "Painkiller · " + P.title, at: Date.now(), note: "",
+    exercises: P.ex.map(x => ({ name: x.name, target: x.sets + " × " + x.reps, info: x.info, unit: x.unit || null, rir: null, rirSets: null, sug: null,
+      sets: Array.from({ length: x.unit === "s" && /je Seite/.test(x.reps) ? x.sets * 2 : x.sets }, () => ({ kg: "", reps: "", rir: "", cm: "" })) })) };
+  openSession();
+}
+function painCard() {
+  const today = dayStart(Date.now());
+  const box = el("div", { class: "card" }, el("span", { class: "eyebrow", text: "Painkiller" }),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Mini-Pläne gegen Schmerzen: 3–4 Kräftigungs- und 2–3 Dehnübungen, ca. 20 Minuten. Mach den passenden Plan jeden 2. Tag, auch zusätzlich zu deinem Training. Bei starken oder neuen Schmerzen bitte ärztlich abklären lassen." }));
+  Object.entries(PAIN_PLANS).forEach(([k, P]) => {
+    const last = S.logs.find(l => l.planId === "pk-" + k), next = last ? addDays(dayStart(last.at), 2) : today;
+    const when = !last ? "Noch nicht gemacht" : "Zuletzt " + fdShort(last.at) + " · " + (next <= today ? "heute wieder dran" : "nächstes Mal ab " + (next === addDays(today, 1) ? "morgen" : fdShort(next)));
+    box.append(el("div", { style: "border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px" },
+      el("div", { class: "between", style: "gap:8px;flex-wrap:wrap" }, el("div", {}, el("strong", { text: P.title }), el("div", { class: "muted small-t", text: P.basis + " · " + when })),
+        el("button", { class: "small" + (last && next > today ? "" : " primary"), onclick: () => startPainkiller(k) }, "Starten")),
+      el("details", {}, el("summary", { class: "small-t", style: "cursor:pointer" }, "Was steckt dahinter?"),
+        el("p", { class: "small-t muted", style: "margin:6px 0" , text: P.why }),
+        el("ul", { class: "small-t", style: "margin:0;padding-left:1.1rem" }, P.ex.map(x => el("li", { text: x.name + ": " + x.sets + " × " + x.reps }))))));
+  });
   return box;
 }
 
@@ -2431,11 +2487,11 @@ function renderSession() {
         el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
           onchange: e => { const v = numOf(e.target.value); if (v > 0) writeProfile({ bodyweight: v }).then(() => renderSession()); } }),
         el("span", { class: "small-t muted", text: "kg-Feld = Zusatzgewicht. Die RIR-Anpassung rechnet mit Körpergewicht" + (bwShare(x.name) < 1 ? " (davon " + Math.round(bwShare(x.name) * 100) + " % bei dieser Übung)" : "") + " + Zusatz." })) : null,
-      last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12)." : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
+      last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? (/^pk-/.test(s.planId) ? "Trag pro Satz die Haltezeit in Sekunden ein (bei „je Seite“: erst links, dann rechts)." : "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12).") : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
-      best ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(best.v) + " " + x.unit + " (" + fdate(best.at) + ")" }) : null,
-      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: cm ? "Versuch" : "Satz" }), el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
+      best && !/^pk-/.test(s.planId) ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(best.v) + " " + x.unit + " (" + fdate(best.at) + ")" }) : null,
+      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: cm && !/^pk-/.test(s.planId) ? "Versuch" : "Satz" }), el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
       hint,
       cm ? null : el("div", { class: "row" }, el("button", { class: "small", onclick: () => { x.sets.push({ kg: "", reps: "", rir: "", w: false }); if (x.rirSets) x.rirSets.push(x.rirSets[x.rirSets.length - 1]); persistSes(); renderSession(); } }, "+ Satz"),
         x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null)));
