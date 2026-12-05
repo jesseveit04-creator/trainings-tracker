@@ -2221,7 +2221,9 @@ function programCard(p, isActive, editable, client) {
 }
 
 /* ---------- session (logging) ---------- */
-const setTxt = q => q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + q.reps + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
+/* jumps (box jump, plyometrics): height in cm instead of kg, reps stay */
+const isJump = x => !x.unit && /box ?jump|plyometr|sprung|jump/i.test(x.name || "");
+const setTxt = q => q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" + (q.reps > 1 ? " × " + q.reps : "") : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + q.reps + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
 const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(parseFloat(String(v).replace(",", ".")));
 const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
 const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
@@ -2335,7 +2337,7 @@ function editLog(l) {
       const cm = x.unit === "cm" || x.unit === "s";
       const e = { name: x.name, target: x.target || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
         sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
-          : { kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, cm: "" }) };
+          : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w }) };
       if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
       const px = ps && (all.__m || (all.__m = matchPlanEx(plan, wi, ps, all.map(z => z.name))))[k];
       if (px) { e.info = exInfo({ ...px, name: x.name }, plan.cfg.rm); if (canSwap(plan, wi, px)) return Object.assign(e, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); }
@@ -2395,9 +2397,12 @@ function renderSession() {
             oninput: e => { st.cm = e.target.value; tr.className = st.cm ? "done" : ""; persistSes(); } })), el("td"));
         tb.append(tr); return;
       }
-      const kg = el("input", { id: id + "k", type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht Satz " + (j + 1), value: st.kg, placeholder: "kg",
+      const jump = isJump(x);
+      const kg = jump ? el("input", { id: id + "k", type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm, Satz " + (j + 1), value: st.cm || "", placeholder: last && last.sets[j] && last.sets[j].cm != null ? fmtNum(last.sets[j].cm) : "cm",
+          oninput: e => { st.cm = e.target.value; persistSes(); } })
+        : el("input", { id: id + "k", type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht Satz " + (j + 1), value: st.kg, placeholder: "kg",
         oninput: e => { st.kg = e.target.value; persistSes(); refresh(); } });
-      kgIn[j] = kg;
+      if (!jump) kgIn[j] = kg;
       const workNo = x.sets.slice(0, j + 1).filter(q => !q.w).length;
       const rp = el("input", { id: id + "r", type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: st.tReps ? String(st.tReps) : !st.w && x.goalReps ? String(x.goalReps) : last && last.sets[j] ? String(last.sets[j].reps) : "Wdh.",
           oninput: e => { st.reps = e.target.value; tr.className = (st.reps ? "done" : "") + (st.w ? " warm" : ""); persistSes(); refresh(); } });
@@ -2430,7 +2435,7 @@ function renderSession() {
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
       best ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(best.v) + " " + x.unit + " (" + fdate(best.at) + ")" }) : null,
-      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: cm ? "Versuch" : "Satz" }), el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
+      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, el("th", { text: cm ? "Versuch" : "Satz" }), el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
       hint,
       cm ? null : el("div", { class: "row" }, el("button", { class: "small", onclick: () => { x.sets.push({ kg: "", reps: "", rir: "", w: false }); if (x.rirSets) x.rirSets.push(x.rirSets[x.rirSets.length - 1]); persistSes(); renderSession(); } }, "+ Satz"),
         x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null)));
@@ -2444,7 +2449,7 @@ function renderSession() {
     el("button", { class: "primary", onclick: async () => {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
         ? { name: x.name, target: x.target, unit: x.unit, sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
-        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; }), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}) });
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; })()), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}) });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
       const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: s.editId ? (s.editEnd || Date.now()) : Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}), ...(s.editId ? { edited: Date.now() } : {}) };
       const ok = await write("log", () => S.db.doc(me() + "/logs/" + (s.editId || rid("l"))).set(log));
