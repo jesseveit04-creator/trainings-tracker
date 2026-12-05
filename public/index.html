@@ -2327,6 +2327,17 @@ function rirScale(kg, dev, bw) {
   if (dev < 0 && r >= kg) r = kg - step; if (dev > 0 && r <= kg) r = kg + step;
   return Math.max(0, r);
 }
+/* Ziel-Wdh. eines Satzes: geplante Satz-Wdh., sonst Zielwert, sonst aus "3 × 8–10" */
+function tgtReps(x, j) {
+  const st = x.sets && x.sets[j];
+  if (st && st.tReps) return [st.tReps, st.tReps];
+  if (x.goalReps) return [x.goalReps, x.goalReps];
+  const m = /×\s*(\d+)(?:\s*[–-]\s*(\d+))?\s*(?:Wdh\.?|je Seite)?\s*$/.exec(x.target || "");
+  return m ? [+m[1], +(m[2] || m[1])] : null;
+}
+/* jede fehlende Wdh. unter dem Ziel zählt wie ca. 0,6 RIR zu wenig (≈ 3 % Last) */
+const REP_DEV = 0.6;
+const repDev = (reps, t) => t && reps > 0 && reps < t[0] ? -(t[0] - reps) * REP_DEV : 0;
 function adjustKg(kg, rir, tgt, bw) {
   const [lo, hi] = tgt; if (rir >= lo && rir <= hi) return kg;
   return rirScale(kg, rir - (lo + hi) / 2, bw);
@@ -2364,6 +2375,12 @@ function nextSug(x) {
     if (lower) inc = Math.min(inc, 7.5);
     const kg = ref + inc;
     return { kg, up: true, text: "Gewicht erhöhen: " + fmtNum(kg) + " kg (+" + fmtNum(inc) + " kg, " + (lower ? "Unterkörper" : "Oberkörper") + " " + fmtNum(pct) + " %" + (easy ? ", RIR deutlich über Ziel" : "") + "). Zweimal hintereinander alle Arbeitssätze mit " + x.goalReps + " Wdh. geschafft (" + fdate(prev.at) + " und " + fdate(last.at) + ")." };
+  }
+  const short = isJump(x) ? [] : work.map(o => ({ ...o, t: tgtReps(x, o.j) })).filter(o => o.t && o.q.reps < o.t[0]);
+  if (short.length && work[0].q.kg != null) {
+    const dv = short.reduce((a, o) => a + repDev(o.q.reps, o.t), 0) / work.length, ref = work[0].q.kg, kg = rirScale(ref, Math.min(-0.5, dv), bwOf(x));
+    const miss = short.map(o => o.q.reps + "/" + o.t[0]).join(", ");
+    return { kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg" + (bwOf(x) ? " Zusatz" : "") + " im 1. Arbeitssatz. Letztes Mal (" + fdate(last.at) + ", " + fmtNum(ref) + " kg) wurden die Ziel-Wdh. nicht geschafft (" + miss + "), deshalb weniger Gewicht." };
   }
   if (!(x.rir || x.rirSets)) return null;
   const ws = work.filter(o => o.q.rir != null);
@@ -2459,8 +2476,10 @@ function renderSession() {
       work.forEach((j, n) => {
         const st = x.sets[j]; let sug = n === 0 && x.sug ? x.sug.kg : null, why = "";
         if (n > 0) {
-          const pj = work[n - 1], pv = x.sets[pj], pk = eff(pv), pr = numOf(pv.rir);
-          if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t), bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")" + (bwOf(x) ? "; gerechnet mit " + fmtNum(bwOf(x)) + " kg Körpergewicht" + (bwShare(x.name) < 1 ? "santeil" : "") + " + Zusatz" : "") + (bwOf(x) && sug === 0 && pk + bwOf(x) > 0 && pr < rng(t)[0] - 1 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
+          const pj = work[n - 1], pv = x.sets[pj], pk = eff(pv), pr = numOf(pv.rir), tr = tgtReps(x, pj), prr = parseInt(pv.reps, 10), rd = isJump(x) ? 0 : repDev(prr, tr);
+          const rirLow = pk != null && hasRir && pr != null ? (([lo, hi]) => pr < lo ? pr - (lo + hi) / 2 : 0)(rng(rirStr(x, j))) : 0;
+          if (pk != null && rd < 0 && rd <= rirLow) { sug = rirScale(pk, rd, bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil im " + n + ". Arbeitssatz nur " + prr + " statt " + (tr[0] === tr[1] ? tr[0] : tr[0] + "–" + tr[1]) + " Wdh. geschafft wurden" + (bwOf(x) && sug === 0 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
+          else if (pk != null && hasRir && pr != null) { const t = rirStr(x, j); sug = adjustKg(pk, pr, rng(t), bwOf(x)); if (sug !== pk) why = (n + 1) + ". Arbeitssatz: " + fmtNum(sug) + " kg" + (bwOf(x) ? " Zusatz" : "") + " statt " + fmtNum(pk) + " kg, weil RIR " + fmtNum(pr) + " im " + n + ". Arbeitssatz (Ziel " + t + ")" + (bwOf(x) ? "; gerechnet mit " + fmtNum(bwOf(x)) + " kg Körpergewicht" + (bwShare(x.name) < 1 ? "santeil" : "") + " + Zusatz" : "") + (bwOf(x) && sug === 0 && pk + bwOf(x) > 0 && pr < rng(t)[0] - 1 ? ". Noch leichter geht nur mit Band oder Gegengewicht" : ""); }
           else if (pk != null) sug = pk;
         }
         st.sug = sug;
@@ -2488,7 +2507,7 @@ function renderSession() {
         oninput: e => { st.kg = e.target.value; persistSes(); refresh(); } });
       if (!jump) kgIn[j] = kg;
       const workNo = x.sets.slice(0, j + 1).filter(q => !q.w).length;
-      const rp = el("input", { id: id + "r", type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: st.tReps ? String(st.tReps) : !st.w && x.goalReps ? String(x.goalReps) : last && last.sets[j] ? String(last.sets[j].reps) : "Wdh.",
+      const rp = el("input", { id: id + "r", type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: last && last.sets[j] ? String(last.sets[j].reps) : st.tReps ? String(st.tReps) : !st.w && tgtReps(x, j) ? (t => t[0] === t[1] ? String(t[0]) : t[0] + "–" + t[1])(tgtReps(x, j)) : "Wdh.",
           oninput: e => { st.reps = e.target.value; tr.className = (st.reps ? "done" : "") + (st.w ? " warm" : ""); persistSes(); refresh(); } });
       repIn[j] = rp;
       const tr = el("tr", { class: (st.reps ? "done" : "") + (st.w ? " warm" : "") },
