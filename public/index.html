@@ -82,6 +82,7 @@ nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid va
 nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); padding: 8px 12px; min-height: 40px; font-size: .95rem; font-weight: 500; }
 nav.tabs button[aria-current=page] { color: var(--ink); border-bottom-color: var(--accent); }
 nav.tabs button.coach { color: var(--warn); }
+nav.tabs button.home { display: inline-flex; align-items: center; padding: 8px 10px; }
 nav.tabs button.coach[aria-current=page] { border-bottom-color: var(--warn); }
 nav.tabs button.pain { color: var(--pain); font-weight: 700; }
 nav.tabs button.pain[aria-current=page] { border-bottom-color: var(--pain); }
@@ -715,7 +716,7 @@ async function init() {
   try { if (user) { uid = await user.id(); owner = await user.isOwner(); } } catch {}
   if (!db || !uid) { S.mode = "none"; render(); return; }
   Object.assign(S, { mode: "db", db, uid, owner });
-  ui.tab = owner ? "clients" : "train";
+  ui.tab = "train"; /* Start immer auf Home */
   const t = setTimeout(() => { S.note = "Deine Daten sind gerade nicht erreichbar. Die Anzeige aktualisiert sich, sobald die Verbindung steht."; render(); }, 10000);
   const fresh = snap => { if (!snap.metadata.fromCache) { clearTimeout(t); S.note = ""; } };
   const fail = e => { clearTimeout(t); S.note = "Daten konnten nicht geladen werden (" + ((e && e.code) || "Fehler") + "). Lade die Seite später neu."; S.profileLoaded = S.clientsLoaded = true; render(); };
@@ -723,7 +724,7 @@ async function init() {
   db.doc("config/kraftblock").onSnapshot(s => { fresh(s); S.kbTpl = s.exists ? clone(s.data()) : null; S.kbTplLoaded = true; }, () => {});
   db.doc("config/rules").onSnapshot(s => { fresh(s); S.rules = s.exists ? { ...clone(DEFAULT_RULES), ...clone(s.data()) } : clone(DEFAULT_RULES); S.rulesLoaded = true; render(); }, fail);
   db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null;
-    if (!S.profileLoaded && owner && ui.autoTab && S.profile && S.profile.active) ui.tab = "train";
+    if (!S.profileLoaded && owner && ui.autoTab && !S.profile) ui.tab = "clients";
     S.profileLoaded = true; render(); }, fail);
   db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); S.plansLoaded = true; render(); }, fail);
   db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.logsLoaded = true; render(); }, fail);
@@ -748,12 +749,14 @@ function render() {
   if (!S.profile && !S.owner) { renderOnboarding(w); app.replaceChildren(w); return; }
 
   const tabs = S.owner
-    ? [["clients", "Kunden", "coach"], ["rules", "Split-Regeln", "coach"], ["train", "Training"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]]
-    : [["train", "Training"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]];
+    ? [["train", "Home", "home"], ["clients", "Kunden", "coach"], ["rules", "Split-Regeln", "coach"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]]
+    : [["train", "Home", "home"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]];
   w.append(el("header", { class: "top" }, el("div", { class: "mark" },
     el("span", { class: "eyebrow", text: S.owner ? "Trainer-Ansicht" : (S.profile && S.profile.name ? "Hallo " + S.profile.name : "Dein Training") }),
     el("h1", { text: "JV Coaching" }))));
-  w.append(el("nav", { class: "tabs" }, tabs.map(([k, l, c]) => el("button", { class: c || null, title: c === "coach" ? "Nur für dich als Trainer sichtbar" : null, "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, l))));
+  w.append(el("nav", { class: "tabs" }, tabs.map(([k, l, c]) => { const b = el("button", { class: c || null, title: c === "coach" ? "Nur für dich als Trainer sichtbar" : c === "home" ? "Home" : null, "aria-label": c === "home" ? "Home" : null, "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, c === "home" ? null : l);
+    if (c === "home") b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>';
+    return b; })));
   if (S.note) w.append(el("div", { class: "note", text: S.note }));
   if (S.owner && !S.profile && ["train", "pain", "plans", "history"].includes(ui.tab)) { renderOnboarding(w, true); app.replaceChildren(w); return; }
 
