@@ -28,6 +28,7 @@
   --warn: #8f6a2a;        /* deep beige */
   --warn-bg: #efe4cc;
   --danger: #9b3e31;
+  --pain: #c0392b;        /* Painkiller-Reiter */
   --f-display: "Inter", "Segoe UI", system-ui, sans-serif;
   --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
   --r: 12px;
@@ -35,12 +36,12 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #13201a; --surface: #1a2a22; --field: #16241d; --line: #2c4036; --ink: #ece5d6; --muted: #a3b0a4;
   --accent: #7cc49a; --accent-ink: #10231a; --ok: #6fbf8f; --ok-bg: #1b3328; --teal: #5cc3b6; --teal-bg: #163330;
-  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d;
+  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d; --pain: #ff6f61;
   color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #13201a; --surface: #1a2a22; --field: #16241d; --line: #2c4036; --ink: #ece5d6; --muted: #a3b0a4;
   --accent: #7cc49a; --accent-ink: #10231a; --ok: #6fbf8f; --ok-bg: #1b3328; --teal: #5cc3b6; --teal-bg: #163330;
-  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d;
+  --warn: #d6b06c; --warn-bg: #2c2719; --danger: #e08b7d; --pain: #ff6f61;
   color-scheme: dark; }
 
 * { box-sizing: border-box; }
@@ -80,6 +81,10 @@ header.top .mark { display: flex; flex-direction: column; gap: 4px; min-width: 0
 nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); padding: 8px 12px; min-height: 40px; font-size: .95rem; font-weight: 500; }
 nav.tabs button[aria-current=page] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs button.coach { color: var(--warn); }
+nav.tabs button.coach[aria-current=page] { border-bottom-color: var(--warn); }
+nav.tabs button.pain { color: var(--pain); font-weight: 700; }
+nav.tabs button.pain[aria-current=page] { border-bottom-color: var(--pain); }
 .note { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 10px 12px; font-size: .92rem; color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -743,21 +748,22 @@ function render() {
   if (!S.profile && !S.owner) { renderOnboarding(w); app.replaceChildren(w); return; }
 
   const tabs = S.owner
-    ? [["clients", "Kunden"], ["rules", "Split-Regeln"], ["train", "Training"], ["plans", "Pläne"], ["history", "Verlauf"]]
-    : [["train", "Training"], ["plans", "Pläne"], ["history", "Verlauf"]];
+    ? [["clients", "Kunden", "coach"], ["rules", "Split-Regeln", "coach"], ["train", "Training"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]]
+    : [["train", "Training"], ["pain", "Painkiller", "pain"], ["plans", "Pläne"], ["history", "Verlauf"]];
   w.append(el("header", { class: "top" }, el("div", { class: "mark" },
     el("span", { class: "eyebrow", text: S.owner ? "Trainer-Ansicht" : (S.profile && S.profile.name ? "Hallo " + S.profile.name : "Dein Training") }),
     el("h1", { text: "JV Coaching" }))));
-  w.append(el("nav", { class: "tabs" }, tabs.map(([k, l]) => el("button", { "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, l))));
+  w.append(el("nav", { class: "tabs" }, tabs.map(([k, l, c]) => el("button", { class: c || null, title: c === "coach" ? "Nur für dich als Trainer sichtbar" : null, "aria-current": ui.tab === k ? "page" : null, onclick: () => go(k) }, l))));
   if (S.note) w.append(el("div", { class: "note", text: S.note }));
-  if (S.owner && !S.profile && ["train", "plans", "history"].includes(ui.tab)) { renderOnboarding(w, true); app.replaceChildren(w); return; }
+  if (S.owner && !S.profile && ["train", "pain", "plans", "history"].includes(ui.tab)) { renderOnboarding(w, true); app.replaceChildren(w); return; }
 
   if (ui.screen === "client") renderClient(w);
   else if (ui.tab === "clients") renderClients(w);
   else if (ui.tab === "rules") renderRulesView(w);
   else if (ui.tab === "plans") renderPlans(w);
   else if (ui.tab === "history") renderHistory(w, S.logs, true);
-  else { renderTrain(w); w.append(painCard(), reminderCard(), calendarCard()); }
+  else if (ui.tab === "pain") w.append(painCard());
+  else { renderTrain(w); w.append(reminderCard(), calendarCard()); }
   app.replaceChildren(w);
   syncReminders(); syncCalendar(); syncKbTpl();
 }
