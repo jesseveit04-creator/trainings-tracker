@@ -2161,8 +2161,13 @@ function rirFor(x, wk, c) {
    to fit the gym; the swaps then apply to the rest of that period. */
 const phaseOf = w => w.block + ((/Phase (\d)/.exec(w.label || "") || [])[1] || "");
 function periodStart(plan, wi) { let k = wi; while (k > 0 && phaseOf(plan.weeks[k - 1]) === phaseOf(plan.weeks[wi])) k--; return k; }
-const swapName = (plan, wi, nm) => { const m = (plan.swaps || {})[periodStart(plan, wi)]; return (m && m[nm]) || nm; };
-const canSwap = (plan, wi, x) => periodStart(plan, wi) === wi && !/test/.test(plan.weeks[wi].block) && !x.unit && !/^(Motor Control|Dekompression)/.test(x.name);
+/* swaps: plan.swapList = [{ from: weekIdx, orig, name }] — a swap applies from that week on to all later sessions
+   (the newest entry for a week wins; name === orig means back to the planned exercise). plan.swaps is the older per-period format. */
+const swapName = (plan, wi, nm) => {
+  let best = null; for (const e of plan.swapList || []) if (e.orig === nm && e.from <= wi && (!best || e.from >= best.from)) best = e;
+  if (best) return best.name || nm;
+  const m = (plan.swaps || {})[periodStart(plan, wi)]; return (m && m[nm]) || nm; };
+const canSwap = (plan, wi, x) => !/test/.test(plan.weeks[wi].block) && !x.unit && !/^(Motor Control|Dekompression)/.test(x.name);
 function startProgramSession(plan, wi, si) {
   const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
   ui.ses = { v2: true, planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
@@ -2380,7 +2385,7 @@ function renderSession() {
       tb.append(tr);
     });
     w.append(el("div", { class: "card" },
-      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt für alle folgenden Trainings dieser Phase" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
+      x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt ab jetzt für alle folgenden Einheiten" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
             x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
@@ -2423,9 +2428,11 @@ function renderSession() {
         if (new Set(s.exercises.map(x => x.name.trim().toLowerCase())).size < s.exercises.length) { err.textContent = "Jede Testübung nur einmal verwenden."; return; }
       }
       const sw = s.exercises.filter(x => x.swap && x.planSwap !== false), pl = sw.length && S.plans.find(q => q.id === s.planId);
-      if (pl) { const k = periodStart(pl, Math.floor(s.dayIdx / 100)), all = clone(pl.swaps || {}), m = all[k] || {};
-        sw.forEach(x => { if (x.name.trim() && x.name.trim() !== x.orig) m[x.orig] = x.name.trim(); else delete m[x.orig]; });
-        all[k] = m; if (JSON.stringify(all) !== JSON.stringify(pl.swaps || {})) await write(pl.id, () => S.db.doc(me() + "/plans/" + pl.id).update({ swaps: all, updated: Date.now() })); }
+      if (pl) { const wi = Math.floor(s.dayIdx / 100), list = clone(pl.swapList || []); let changed = false;
+        sw.forEach(x => { const want = x.name.trim() || x.orig; if (want === swapName(pl, wi, x.orig)) return;
+          const k = list.findIndex(e => e.orig === x.orig && e.from === wi); const e = { from: wi, orig: x.orig, name: want };
+          if (k >= 0) list[k] = e; else list.push(e); changed = true; });
+        if (changed) await write(pl.id, () => S.db.doc(me() + "/plans/" + pl.id).update({ swapList: list, updated: Date.now() })); }
       if (s.editId) { ui.ses = lsGet("tt-session-" + S.uid, null); ui.screen = null; toast("Training aktualisiert"); render(); window.scrollTo(0, 0); return; }
       const isT = isTestLog(log);
       await writeProfile({ sessions: [s.at, ...((S.profile && S.profile.sessions) || [])].slice(0, 80), lastAt: s.at, ...(isT ? { lastTestAt: s.at, testSnooze: 0 } : {}),
