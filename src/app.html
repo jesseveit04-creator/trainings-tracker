@@ -2434,12 +2434,33 @@ const EX_SYN = [[/\b(rdl|romanian deadlift|rumänisches? kreuzheben|rumänischer
   [/\b(lat ?pull ?-?downs?|latziehen|latzug)\b/g, "latzug"], [/\bkh\b/g, "kurzhantel"], [/\blh\b/g, "langhantel"], [/\b(squats?)\b/g, "kniebeuge"], [/\bfront kniebeuge\b/g, "frontkniebeuge"],
   [/\bhip thrusts?\b/g, "hip thrust"], [/\b(dips|dip)\b/g, "dip"], [/\bface ?pulls?\b/g, "face pull"], [/\brows\b/g, "row"], [/\bcurls\b/g, "curl"]];
 const exKey = n => { let k = exBare(n).toLowerCase().replace(/[()„“"'.,]/g, " ").replace(/\s+/g, " ").trim(); for (const [re, v] of EX_SYN) k = k.replace(re, v); return k.replace(/\s+/g, " ").trim(); };
-/* passende frühere Übung: erst gleicher Name/Synonym, sonst enthält eins das andere (z. B. "Serrano Press 30grad") */
+/* Ähnlichkeit über Buchstaben-Dreiergruppen je Wort: Reihenfolge und Zusammenschreibung egal
+   ("Bankdrücken schräg" ≈ "Schrägbankdrücken"), Groß/klein egal */
+const exTri = n => { const set = new Set(); for (const w of exKey(n).replace(/[^a-zäöüß ]/g, " ").split(/\s+/).filter(Boolean)) { const t = " " + w + " "; for (let i = 0; i < t.length - 2; i++) set.add(t.slice(i, i + 3)); } return set; };
+const exSim = (a, b) => { const A = exTri(a), B = exTri(b); if (!A.size || !B.size) return { j: 0, c: 0 }; let n = 0; for (const t of A) if (B.has(t)) n++; return { j: n / (A.size + B.size - n), c: n / A.size }; };
+const EX_SKIP = /^(motor control|dekompression)/;
+/* passende frühere Übung: erst gleicher Name/Synonym, sonst die ähnlichste ("Serrano Press 30grad", "Bankdrücken schräg") */
 function findEx(logs, name, ok) {
   const k = exKey(name);
   for (const l of logs) { const x = (l.exercises || []).find(e => exKey(e.name) === k && ok(e)); if (x) return { l, x }; }
-  if (k.length >= 5) for (const l of logs) { const x = (l.exercises || []).find(e => { const o = exKey(e.name); return o.length >= 5 && (o.includes(k) || k.includes(o)) && !/^(motor control|dekompression)/.test(o) && ok(e); }); if (x) return { l, x }; }
-  return null;
+  let best = null;
+  if (k.length >= 5) for (const l of logs) for (const e of (l.exercises || [])) { if (EX_SKIP.test(exKey(e.name)) || !ok(e)) continue; const sc = exSim(name, e.name).j; if (sc >= 0.65 && (!best || sc > best.sc)) best = { l, x: e, sc }; }
+  return best;
+}
+/* Vorschläge beim Tippen: eigene frühere Übungen (mit Datum) und Übungsliste, ähnlich geschrieben */
+function exSuggest(q, max) {
+  const k = exKey(q); if (k.length < 3) return [];
+  const seen = new Map();
+  for (const l of S.logs) for (const e of (l.exercises || [])) { const b = exBare(e.name); if (!e.sets.some(z => z.reps) || EX_SKIP.test(b.toLowerCase()) || seen.has(b.toLowerCase())) continue; seen.set(b.toLowerCase(), { name: b, at: l.at }); }
+  document.querySelectorAll("#exlist option").forEach(o => { const b = o.value; if (!seen.has(b.toLowerCase())) seen.set(b.toLowerCase(), { name: b, at: null }); });
+  return [...seen.values()].map(o => { const m = exSim(q, o.name), ok = exKey(o.name); return { ...o, sc: ok === k ? 2 : ok.includes(k) ? 1 + m.j : Math.max(m.j, m.c * 0.8) + (o.at ? 0.05 : 0) }; })
+    .filter(o => o.sc >= 0.5 && exKey(o.name) !== k).sort((a, b) => b.sc - a.sc).slice(0, max || 4);
+}
+function sugBox(input, pick) {
+  const box = el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;margin-top:4px" });
+  const upd = () => { box.replaceChildren(...exSuggest(input.value).map(o => el("button", { type: "button", class: "small ghost", style: "font-size:.85rem", onmousedown: e => e.preventDefault(), onclick: () => { input.value = o.name; box.replaceChildren(); pick(o.name); } }, o.name + (o.at ? " · zuletzt " + fdShort(o.at) : "")))); };
+  input.addEventListener("input", upd);
+  return box;
 }
 function lastNFor(name, n) {
   const k = exKey(name), out = [];
@@ -2663,6 +2684,7 @@ function renderSession() {
             x.info = exInfo({ ...x.src, name: x.name }, x.src.rm);
             x.sets = x.sets.map(st => st.pre || (st.kg === "" || st.kg == null) && !st.reps ? { kg: "", reps: "", rir: "", cm: "", w: !!st.w, ...(st.tReps ? { tReps: st.tReps } : {}) } : st);
             x.pf = false; x.uni = null; x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
+          (() => { const inp = document.createElement("span"); requestAnimationFrame(() => { const f = document.getElementById("se-" + i + "-nm"); if (f && inp.isConnected) inp.replaceWith(sugBox(f, () => f.dispatchEvent(new Event("change")))); }); return inp; })(),
           el("span", { class: "small-t muted", style: "display:block;margin-top:2px", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") }))
       : x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
           el("input", { id: "se-" + i + "-nm", list: "alts-" + x.cat, maxlength: "60", value: x.name, oninput: e => { x.name = e.target.value; x.bw = /zusatzgewicht/i.test(x.name); const sl = sportLift(x.name.trim());
@@ -2693,7 +2715,7 @@ function renderSession() {
         sets: [0, 1, 2].map(() => ({ kg: "", reps: "", rir: "", cm: "" })) };
       e.sug = s.editId ? null : nextSug(e); s.exercises.push(e); persistSes(); renderSession();
       requestAnimationFrame(() => { const c = [...document.querySelectorAll(".sescard")].pop(); if (c) c.scrollIntoView({ block: "center" }); }); };
-    w.append(el("div", { class: "card" }, el("label", { for: "se-add" }, "Übung hinzufügen (nur in diesem Training)", addIn),
+    w.append(el("div", { class: "card" }, el("label", { for: "se-add" }, "Übung hinzufügen (nur in diesem Training)", addIn), sugBox(addIn, () => add()),
       el("div", { class: "row" }, el("button", { class: "small", onclick: add }, "＋ Übung hinzufügen")),
       el("p", { class: "small-t muted", style: "margin:0", text: "Mit ↑ ↓ an jeder Übung änderst du die Reihenfolge." })));
   }
