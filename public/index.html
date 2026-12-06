@@ -2456,9 +2456,22 @@ function adjustKg(kg, rir, tgt, bw) {
   return rirScale(kg, rir - (lo + hi) / 2, bw);
 }
 const histLogs = () => ui.ses && ui.ses.editId ? S.logs.filter(l => l.at < ui.ses.at) : S.logs;
+/* Übungsnamen erkennen: Präfixe weg, Synonyme (RDL = Rumänisches Kreuzheben …), Plural egal */
+const EX_SYN = [[/\b(rdl|romanian deadlift|rumänisches? kreuzheben|rumänischer deadlift)\b/g, "rumänisches kreuzheben"], [/\bbench ?press\b/g, "bankdrücken"], [/\b(ohp|overhead press|military press)\b/g, "schulterdrücken"],
+  [/\bleg extensions?\b/g, "beinstrecker"], [/\b(leg curls?|beincurls?)\b/g, "beinbeuger"], [/\b(pull ?-?ups?|klimmzüge)\b/g, "klimmzug"], [/\bchin ?-?ups?\b/g, "chin-up"],
+  [/\b(lat ?pull ?-?downs?|latziehen|latzug)\b/g, "latzug"], [/\bkh\b/g, "kurzhantel"], [/\blh\b/g, "langhantel"], [/\b(squats?)\b/g, "kniebeuge"], [/\bfront kniebeuge\b/g, "frontkniebeuge"],
+  [/\bhip thrusts?\b/g, "hip thrust"], [/\b(dips|dip)\b/g, "dip"], [/\bface ?pulls?\b/g, "face pull"], [/\brows\b/g, "row"], [/\bcurls\b/g, "curl"]];
+const exKey = n => { let k = exBare(n).toLowerCase().replace(/[()„“"'.,]/g, " ").replace(/\s+/g, " ").trim(); for (const [re, v] of EX_SYN) k = k.replace(re, v); return k.replace(/\s+/g, " ").trim(); };
+/* passende frühere Übung: erst gleicher Name/Synonym, sonst enthält eins das andere (z. B. "Serrano Press 30grad") */
+function findEx(logs, name, ok) {
+  const k = exKey(name);
+  for (const l of logs) { const x = (l.exercises || []).find(e => exKey(e.name) === k && ok(e)); if (x) return { l, x }; }
+  if (k.length >= 5) for (const l of logs) { const x = (l.exercises || []).find(e => { const o = exKey(e.name); return o.length >= 5 && (o.includes(k) || k.includes(o)) && !/^(motor control|dekompression)/.test(o) && ok(e); }); if (x) return { l, x }; }
+  return null;
+}
 function lastNFor(name, n) {
-  const k = exBare(name).toLowerCase(), out = [];
-  for (const l of histLogs()) { const x = (l.exercises || []).find(e => exBare(e.name).toLowerCase() === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
+  const k = exKey(name), out = [];
+  for (const l of histLogs()) { const x = (l.exercises || []).find(e => exKey(e.name) === k && e.sets.some(q => q.reps)); if (x) { out.push({ at: l.at, sets: x.sets.filter(q => q.reps) }); if (out.length >= n) break; } }
   return out;
 }
 /* Ober- oder Unterkörper: erst am Übungsnamen, sonst an der Einheit */
@@ -2516,7 +2529,7 @@ function bestCm(name) {
   return best;
 }
 function lastFor(name) {
-  const n = exBare(name).toLowerCase(), find = logs => { for (const l of logs) { const x = (l.exercises || []).find(e => exBare(e.name).toLowerCase() === n && e.sets.some(s => s.reps)); if (x) return { at: l.at, sets: x.sets.filter(s => s.reps), uni: !!x.uni }; } return null; };
+  const find = logs => { const f = findEx(logs, name, e => e.sets.some(s => s.reps)); return f ? { at: f.l.at, sets: f.x.sets.filter(s => s.reps), uni: !!f.x.uni, as: exKey(f.x.name) !== exKey(name) || exBare(f.x.name) !== exBare(name) ? exBare(f.x.name) : null } : null; };
   return find(histLogs()) || (ui.ses && ui.ses.editId ? find(S.logs.filter(l => l.id !== ui.ses.editId)) : null);
 }
 /* Werte vom letzten Mal automatisch eintragen (grau = übernommen, zählt erst nach Antippen/RIR) */
@@ -2675,7 +2688,9 @@ function renderSession() {
       x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt ab jetzt für alle folgenden Einheiten" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
-            x.info = exInfo({ ...x.src, name: x.name }, x.src.rm); x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
+            x.info = exInfo({ ...x.src, name: x.name }, x.src.rm);
+            x.sets = x.sets.map(st => st.pre || (st.kg === "" || st.kg == null) && !st.reps ? { kg: "", reps: "", rir: "", cm: "", w: !!st.w, ...(st.tReps ? { tReps: st.tReps } : {}) } : st);
+            x.pf = false; x.uni = null; x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
           el("span", { class: "small-t muted", style: "display:block;margin-top:2px", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") }))
       : x.editName ? el("label", { for: "se-" + i + "-nm" }, x.cat + "-Übung (beim ersten Test anpassbar, danach fest)",
           el("input", { id: "se-" + i + "-nm", list: "alts-" + x.cat, maxlength: "60", value: x.name, oninput: e => { x.name = e.target.value; x.bw = /zusatzgewicht/i.test(x.name); const sl = sportLift(x.name.trim());
@@ -2688,7 +2703,7 @@ function renderSession() {
         el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
           onchange: e => { const v = numOf(e.target.value); if (v > 0) writeProfile({ bodyweight: v }).then(() => renderSession()); } }),
         el("span", { class: "small-t muted", text: "kg-Feld = Zusatzgewicht. Die RIR-Anpassung rechnet mit Körpergewicht" + (bwShare(x.name) < 1 ? " (davon " + Math.round(bwShare(x.name) * 100) + " % bei dieser Übung)" : "") + " + Zusatz." })) : null,
-      last ? el("div", { class: "last num", text: "Letztes Mal (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? (/^pk-/.test(s.planId) ? "Trag pro Satz die Haltezeit in Sekunden ein (bei „je Seite“: erst links, dann rechts)." : "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12).") : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : x.combo ? "Erstes Mal: Trag je Übung die Wiederholungen ein (bei Krabbeln z. B. Schritte oder Sekunden)." : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
+      last ? el("div", { class: "last num", text: "Letztes Mal" + (last.as ? " als „" + last.as + "“" : "") + " (" + fdate(last.at) + "): " + last.sets.map(setTxt).join(" · ") }) : el("div", { class: "last", text: cm ? (sec ? (/^pk-/.test(s.planId) ? "Trag pro Satz die Haltezeit in Sekunden ein (bei „je Seite“: erst links, dann rechts)." : "Erster Test: Trag die Zeit jedes Versuchs in Sekunden ein (z. B. 5,12).") : "Erster Test: Trag die Höhe jedes Versuchs in cm ein.") : x.combo ? "Erstes Mal: Trag je Übung die Wiederholungen ein (bei Krabbeln z. B. Schritte oder Sekunden)." : "Erstes Mal: Trag Gewicht, Wiederholungen" + (hasRir ? " und RIR" : "") + " ein." }),
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm || x.combo ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
       best && !/^pk-/.test(s.planId) ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(best.v) + " " + x.unit + " (" + fdate(best.at) + ")" }) : null,
