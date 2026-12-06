@@ -1673,7 +1673,7 @@ async function saveWizard() {
 const isProgram = p => p && p.mode === "program";
 const P_GOALS = {
   max: { label: "Maximalkraft", sub: "Peak auf ein neues 1RM: Conjugate-Block mit linearem, neuronalem Deadlift (9 Wochen)" },
-  explosive: { label: "Explosivkraft für Sportler", sub: "Statt 1RM: Speed-Wellen mit Band/Ketten und Sprüngen, Stange ≥ 0,8 m/s (12 Wochen + Test)" }
+  explosive: { label: "Explosivkraft für Sportler", sub: "Statt 1RM: Speed-Wellen mit Widerstandsbändern und Sprüngen, Stange ≥ 0,8 m/s (12 Wochen + Test)" }
 };
 const P_SCOPES = {
   dl: { label: "Nur Deadlift", sub: "Alle Hauptübungen sind Deadlift-Varianten, Kniebeugen nur unterstützend" },
@@ -1920,7 +1920,7 @@ function conjWeek(c, i) {
     sess(4, "Neural Lower (Maximal Effort)", [MC(), ...(heavyLow ? [heavyLow] : []), me, PX("C1 " + rot("Belt Squat Marching", "Reverse Hyperextension"), 3, rot("60 s", "10–12")), PX("C2 Untere Bauchmuskeln", 3, "10"), PX("D1 Schlitten ziehen", 3, "20 m"), PX("D2 Sled Power Walk", 3, "20 m"), DECO()])] };
 }
 
-const WAVES = [{ sets: 5, reps: 5, tempo: "X1X1", acc: "Reverse Band oder Ketten" }, { sets: 8, reps: 3, tempo: "X4X1", acc: "Band" }, { sets: 6, reps: 4, tempo: "X1X1", acc: "Reverse Band oder Ketten" }, { sets: 10, reps: 2, tempo: "X4X1", acc: "Band" }];
+const WAVES = [{ sets: 5, reps: 5, tempo: "X1X1", acc: "Reverse Band" }, { sets: 8, reps: 3, tempo: "X4X1", acc: "Band" }, { sets: 6, reps: 4, tempo: "X1X1", acc: "Reverse Band" }, { sets: 10, reps: 2, tempo: "X4X1", acc: "Band" }];
 const PLYO = ["Box Jump aus dem Sitzen", "Box Jump stehend", "Standweitsprung", "Hürdensprünge"];
 function speedWeek(c, i) {
   if (i === 12) return { block: "ftest", label: "Abschlusstest Explosiv- & Sprungkraft", note: "Kein Maximalversuch. Vergleiche mit den Eingangstests: Sprunghöhe in cm, Boxhöhe und Stangengeschwindigkeit.", sessions: [
@@ -2154,7 +2154,7 @@ function renderProgramBuilder() {
   w.append(sec(6, "Supra-Max (optional)", pick(P_SUPRA, "supra")));
   w.append(sec(7, "Abschluss", el("div", { class: "note", text: c.goal === "max"
     ? "Conjugate-Block (9 Wochen): Mo Neural Upper, Di Speed Lower, Do Speed Upper, Fr Neural Lower. Deadlift linear 3×6 → 3×5 → 3×3 → 3×2 im Wechsel mit Good-Morning-Wochen. Die übrigen Lifts bekommen je einen Maximal-Effort- und einen Speed-Tag; wechseln wöchentlich. Woche 9: neue 1RM."
-    : "Speed-Wellen (12 Wochen): 5×5 → 8×3 → 6×4 → 10×2 mit Band bzw. Ketten bei 40–60 % 1RM, gekoppelt mit Sprüngen. Zum Schluss Sprungkrafttest (Sprunghöhe in cm) und Explosivkrafttest statt 1RM." }),
+    : "Speed-Wellen (12 Wochen): 5×5 → 8×3 → 6×4 → 10×2 mit Widerstandsband bzw. Reverse Band bei 40–60 % 1RM, gekoppelt mit Sprüngen. Zum Schluss Sprungkrafttest (Sprunghöhe in cm) und Explosivkrafttest statt 1RM." }),
     c.goal === "max" ? el("div", { class: "stack", style: "gap:6px" }, el("span", { class: "eyebrow", text: "Lifts im Conjugate-Block" }),
       el("div", { class: "mchips" }, el("button", { class: "toggle", "aria-pressed": "true", disabled: true, title: "immer dabei" }, "Deadlift"),
         Object.entries(CONJ_LIFTS).map(([k, l]) => el("button", { class: "toggle", "aria-pressed": String(c.conj.includes(k)), onclick: () => { c.conj = c.conj.includes(k) ? c.conj.filter(x => x !== k) : [...c.conj, k]; renderProgramBuilder(); } }, l)))) : null));
