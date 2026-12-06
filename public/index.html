@@ -1764,7 +1764,7 @@ const EX_CUES = [
 ];
 const exCue = name => { for (const [re, t, c] of EX_CUES) if (re.test(name || "")) return { tempo: t, cue: c }; return { tempo: "3010", cue: "Kontrolliert ablassen, sauber und schmerzfrei bewegen; Technik vor Gewicht" }; };
 const isTimed = x => !!x.unit || /(\d|max\.)\s*(s|min|m)\b/.test(String(x.reps || ""));
-const exInfo = (x, rm) => { const c = exCue(x.name), t = x.tempo || (isTimed(x) || /explosiv|speed/i.test(x.name) ? null : c.tempo);
+const exInfo = (x, rm) => { const c = exCue(x.name), t = x.tempo || (isTimed(x) || /explosiv|speed|^Athletik:|sprung|jump|bound|hop|abbremsen|richtungswechsel/i.test(x.name) ? null : c.tempo);
   return [t ? "Tempo " + t : "", x.rest ? x.rest + " Pause" : "", loadTxt(x.pct, x.lift, rm), x.note || "", c.cue].filter(Boolean).join(" · "); };
 const TEMPO_HELP = "Tempo, z. B. 3010: 3 s ablassen · 0 s Pause unten · 1 s hoch · 0 s oben. X = so explosiv wie möglich.";
 const MC = () => PX("Motor Control: Dead Bug, Bird Dog, Krabbeln", 1, "5 min", { note: "zum Aufwärmen, niedrige Intensität" });
@@ -1862,7 +1862,7 @@ function norwWeek(c, i) {
   const names = ["Deadlift & " + (c.scope === "full" ? "Bankdrücken" : "Frontkniebeuge"), c.scope === "dl" ? "Deadlift-Defizit & Oberkörper" : "Kniebeuge & Oberkörper", c.scope === "full" ? "Hüftstreckung & Schrägbank" : "Deadlift erhöht & Kniebeuge", c.scope === "full" ? "Frontkniebeuge & Klimmzug" : "Hüftstreckung & Oberkörper"];
   const wkNote = i === 0 || i === 4 ? "Submaximales Gewicht, alle Sätze gleich schwer, damit Fortschritt möglich bleibt." : i === 3 || i === 7 ? "Nur 2 Sätze, dafür auf das Maximum der Woche steigern (nicht ausmaxen)." : "Gewicht gegenüber letzter Woche leicht steigern.";
   return { block: "norw", label: "Norwegischer Block · Phase " + (ph + 1) + ", Woche " + (i % 4 + 1), note: wkNote + " Hauptübungen " + sets + "×" + reps + " bei " + pct + " % 1RM; Assistenz " + aS + "×" + aR + ". 3 Wochen Geduld, eine Woche Spaß.", sessions:
-    mains.map((m, d) => sess(D4[d], names[d], [MC(), m[0], A("Support: " + support[d][0]), m[1], A("Support: " + support[d][1]), A("Assistenz: " + assist[d][0]), A("Assistenz: " + assist[d][1]), ...(d % 2 === 0 || c.scope !== "full" && d === 1 ? [DECO()] : [])])) };
+    mains.map((m, d) => sess(D4[d], names[d], [MC(), ...(athOn(c) ? athNorw(c, ph, d) : []), m[0], A("Support: " + support[d][0]), m[1], A("Support: " + support[d][1]), ...(athOn(c) ? [] : [A("Assistenz: " + assist[d][0]), A("Assistenz: " + assist[d][1])]), ...(d % 2 === 0 || c.scope !== "full" && d === 1 ? [DECO()] : [])])) };
 }
 
 function supraWeeks(c) {
@@ -1922,17 +1922,73 @@ function conjWeek(c, i) {
 
 const WAVES = [{ sets: 5, reps: 5, tempo: "X1X1", acc: "Reverse Band" }, { sets: 8, reps: 3, tempo: "X4X1", acc: "Band" }, { sets: 6, reps: 4, tempo: "X1X1", acc: "Reverse Band" }, { sets: 10, reps: 2, tempo: "X4X1", acc: "Band" }];
 const PLYO = ["Box Jump aus dem Sitzen", "Box Jump stehend", "Standweitsprung", "Hürdensprünge"];
+/* ---------- Athletik für Sportler: Richtungswechsel, einbeinige Sprünge, Abbremsen, Isometrie in Sprintpositionen ----------
+   Norwegischer Block Phase 1: Isometrie + Landen/Abbremsen (Sehnen und exzentrische Kraft aufbauen)
+   Norwegischer Block Phase 2: einbeinige Sprünge + Richtungswechsel
+   Speed-Wellen: reaktive einbeinige Sprünge, reaktive Richtungswechsel, sportspezifische Akzente.
+   Athletik kommt direkt nach dem Aufwärmen, solange das Nervensystem frisch ist. */
+const ATH_SPORTS = { "": { label: "Keine", sub: "Ohne Athletik-Teil" }, allg: { label: "Allgemein athletisch", sub: "Richtungswechsel, Sprünge, Abbremsen ohne Sportart-Fokus" },
+  football: { label: "Football", sub: "+ Schlitten, Dreipunkt-Start, Lineman-Abdruck" }, soccer: { label: "Fußball", sub: "+ Nordic Curls, Copenhagen, Cuts mit Ball" },
+  volleyball: { label: "Volleyball", sub: "+ Stemmschritt-Sprünge, Block-Sprünge, Landungen" }, basketball: { label: "Basketball", sub: "+ Defensiv-Slides, einbeiniger Absprung, Rebound-Sprünge" } };
+const AT = (nm, sets, reps, note, o) => PX("Athletik: " + nm, sets, reps, Object.assign({ rest: "60–90 s", note }, o || {}));
+const ATH = {
+  isoStart: () => AT("Isometrischer Sprintstart gegen die Wand", 4, "5 s je Seite", "Hände an der Wand, Körper ca. 45° gelehnt, ein Knie auf Hüfthöhe, Standbein drückt maximal in den Boden (Beschleunigungsposition). Volle Spannung, gerade Linie Kopf bis Ferse"),
+  isoSplit: () => AT("Isometrischer Split Squat tief (Abdruckposition)", 3, "30 s je Seite", "Hinteres Knie knapp über dem Boden, vorderes Schienbein leicht nach vorn, Oberkörper leicht vorgeneigt wie beim Antritt. Mit Kurzhanteln, wenn 30 s leicht gehen"),
+  isoHam: () => AT("Isometrischer Beinbeuger in Sprintposition", 3, "15 s je Seite", "Rückenlage, Ferse auf einer Box, Knie ca. 20–30° gebeugt, Hüfte hoch und gegen die Box drücken: Position kurz vor dem Fußaufsatz im Sprint, schützt die hinteren Oberschenkel"),
+  isoHip: () => AT("Isometrischer Hip-Lock gegen Band", 3, "10 s je Seite", "Einbeinstand, Mini-Band um die Vorfüße, Knie auf Hüfthöhe ziehen und gegen das Band halten, Standbein-Ferse leicht vom Boden: Knieheben im Sprint"),
+  isoCph: () => AT("Copenhagen Plank (Adduktoren)", 3, "20 s je Seite", "Seitstütz, oberes Bein auf Bank (Knie für leichter, Fuß für schwerer), unteres Bein frei. Schützt die Leiste bei Richtungswechseln"),
+  isoCalf: () => AT("Isometrischer Wadenstand einbeinig, Knie gebeugt", 3, "30 s je Seite", "Auf dem Vorfuß, Knie leicht gebeugt, Ferse hoch halten: Fußgelenk-Steifigkeit für Antritt und Landung"),
+  dropLand: () => AT("Abbremsen: Drop Landing einbeinig", 3, "4 je Seite", "Von 20–40 cm Box einfach heruntersteigen, einbeinig leise landen, sofort 2 s stabil halten. Knie über dem Fuß, Hüfte zurück, kein Einknicken nach innen"),
+  skStick: () => AT("Abbremsen: Skater-Sprung mit Landung halten", 3, "5 je Seite", "Seitlich von einem Bein aufs andere springen und die Landung 2 s halten: Abbremsen in der Seitbewegung, Knie über dem Fuß"),
+  sprStop: () => AT("Abbremsen: Sprint 10 m und Stopp in 3 Schritten", 4, "3", "Volles Tempo auf 10 m, dann in drei Schritten zum Stillstand, tief und breit, Oberkörper leicht vorn. 60–90 s Pause, jeder Lauf mit voller Qualität"),
+  snap: () => AT("Abbremsen: Snap-down in Split-Stance", 3, "5", "Aus dem Zehenstand Arme hochnehmen, dann blitzschnell in den Ausfallschritt fallen und stoppen. Leise und stabil landen"),
+  turn: () => AT("Richtungswechsel: 180°-Wende 5 m – 5 m", 4, "2", "5 m sprinten, Linie mit dem Außenfuß berühren, tief abbremsen, explosiv zurück. Abwechselnd links und rechts wenden"),
+  cut45: () => AT("Richtungswechsel: 45°-Cuts", 4, "4", "Anlauf 5 m, mit dem Außenbein abbremsen und im 45°-Winkel abdrücken. Hüfte tief, Oberkörper Richtung neue Laufrichtung, abwechselnd links/rechts"),
+  pro: () => AT("Richtungswechsel: 5-10-5 Pro Agility", 4, "1", "Start in der Mitte, 5 m nach rechts, 10 m nach links, 5 m zurück durch die Mitte. Zeit stoppen, 90 s Pause", { unit: "s" }),
+  react: () => AT("Richtungswechsel: reaktiv auf Signal", 4, "3", "Partner zeigt oder ruft die Richtung erst im Lauf, du reagierst so schnell wie möglich (links, rechts, zurück). Mit Abbremsen und Abdruck"),
+  ubox: () => AT("Einbeiniger Box Jump", 3, "3 je Seite", "Einbeinig auf eine niedrige Box springen, beidbeinig oder einbeinig leise landen, heruntersteigen. Höhe in cm eintragen"),
+  hop: () => AT("Einbeiniger Weitsprung (Hop & Stick)", 3, "3 je Seite", "Einbeinig so weit wie möglich nach vorn springen, auf demselben Bein landen und 2 s halten. Weite in cm eintragen"),
+  bound: () => AT("Lateral Bound reaktiv", 3, "5 je Seite", "Seitlich von Bein zu Bein springen, so weit und schnell wie möglich, kurzer Bodenkontakt. Weite in cm eintragen"),
+  hurdle: () => AT("Einbeinige Hürdensprünge reaktiv", 3, "4 je Seite", "Über 3–4 niedrige Hürden (15–30 cm) einbeinig springen, Bodenkontakt so kurz wie möglich, Fußgelenk steif"),
+  splitJ: () => AT("Split Squat Jumps", 3, "6", "Aus dem Ausfallschritt hochspringen, in der Luft die Beine wechseln, weich und stabil landen"),
+  depthU: () => AT("Depth Jump einbeinig", 3, "3 je Seite", "Von 20–30 cm Box einbeinig fallen lassen und sofort maximal hochspringen. Nur wenn Hop & Stick sauber sitzt")
+};
+const ATH_SPORT_X = {
+  allg: [() => ATH.react(), () => ATH.isoCph()],
+  football: [() => AT("Schlitten schieben (Prowler)", 4, "10 m", "Tiefe Körperposition wie beim Block, kurze kraftvolle Schritte, Arme gestreckt. Gewicht so wählen, dass du 10 m durchsprinten kannst"),
+    () => AT("Dreipunkt-Start 10 m", 4, "1", "Aus dem Dreipunkt-Stand explosiv 10 m beschleunigen, Zeit stoppen", { unit: "s" })],
+  soccer: [() => AT("Nordic Curls", 3, "5", "Knie auf Matte, Füße fixiert, so langsam wie möglich nach vorn ablassen, mit den Händen abfangen. Wichtigste Übung gegen Zerrungen der hinteren Oberschenkel"),
+    () => AT("Richtungswechsel mit Ball: 45°-Cuts", 4, "4", "Ball eng führen, mit der Außenseite abbremsen und im 45°-Winkel beschleunigen, abwechselnd links/rechts")],
+  volleyball: [() => AT("Stemmschritt-Sprünge (Angriffsanlauf)", 4, "3", "3–4 Schritte Anlauf mit Stemmschritt, beidbeinig maximal abspringen, sauber landen. Reichhöhe in cm eintragen"),
+    () => AT("Block-Sprünge nach seitlichem Shuffle", 3, "4 je Seite", "2 Shuffle-Schritte zur Seite, abbremsen und senkrecht zum Block hochspringen, Hände über das Netz")],
+  basketball: [() => AT("Defensiv-Slides mit Abbremsen", 4, "4", "Tief in der Verteidigungsposition 3 m seitlich sliden, abrupt stoppen und zurück. Füße nie kreuzen"),
+    () => AT("Einbeiniger Absprung nach Antritt (Korbleger)", 3, "3 je Seite", "2 Schritte Antritt, einbeinig maximal hochspringen, Knie des Schwungbeins hoch. Reichhöhe in cm eintragen")]
+};
+const athOn = c => !!(c.sport && ATH_SPORTS[c.sport] && c.sport !== "");
+const athSport = (c, k) => (ATH_SPORT_X[c.sport] || ATH_SPORT_X.allg)[k]();
+/* Norwegischer Block: 2 Athletik-Übungen je Einheit (ersetzen die Assistenz) */
+function athNorw(c, ph, d) {
+  const P1 = [[ATH.isoStart, ATH.dropLand], [ATH.isoSplit, ATH.turn], [ATH.isoHam, ATH.skStick], [ATH.isoCph, ATH.isoHip]];
+  const P2 = [[ATH.ubox, ATH.sprStop], [ATH.hop, ATH.cut45], [ATH.bound, ATH.pro], [() => athSport(c, 0), ATH.isoCalf]];
+  return (ph ? P2 : P1)[d].map(f => f());
+}
+/* Speed-Wellen: Richtungswechsel/Abbremsen vorn, einbeiniger Sprung statt des beidbeinigen, Sportart-Akzent am Oberkörper-Tag */
+const ATH_WAVE = { cod: ["turn", "cut45", "pro", "react"], dec: ["dropLand", "sprStop", "snap", "skStick"], jumpA: ["skStick", "hop", "bound", "hurdle"], jumpB: ["ubox", "splitJ", "ubox", "depthU"] };
+
 function speedWeek(c, i) {
   if (i === 12) return { block: "ftest", label: "Abschlusstest Explosiv- & Sprungkraft", note: "Kein Maximalversuch. Vergleiche mit den Eingangstests: Sprunghöhe in cm, Boxhöhe und Stangengeschwindigkeit.", sessions: [
     sess(0, "Sprungkrafttest", [MC(), JUMP(), BOXJ("Seated Box Jump", "Startkraft"), BOXJ("Standing Box Jump", "Beschleunigungskraft")]),
     sess(3, "Explosivkrafttest", [MC(), PX("Banded Deadlift: Geschwindigkeit", 3, "1", { pct: "50", lift: "dl", note: "Speed-Strength, Ziel ≥ 0,8 m/s" }), PX("Deadlift 4\" Defizit, maximal explosiv", 3, "1", { pct: "70", lift: "dl", note: "Strength-Speed" })])] };
   const wv = Math.floor(i / 3), v = WAVES[wv], full = c.scope === "full", sq = c.scope !== "dl";
   const sp = (nm, lift) => PX(nm, v.sets, v.reps, { pct: "40–60", lift, tempo: v.tempo, rest: "30–60 s", note: "mit " + v.acc + " (+ 15–25 % 1RM); Stange ≥ 0,8 m/s, sonst leichter" });
+  const at = athOn(c), aw = k => { const x = ATH[ATH_WAVE[k][wv]](); return x; };
+  const jA = at ? (x => Object.assign(x, { name: x.name.replace("Athletik: ", "A2 "), sets: Math.min(v.sets, 5), note: x.note + (v.sets > 5 ? ". Nur bei den ersten 5 Sätzen der A1-Übung" : "") }))(aw("jumpA")) : PX("A2 " + PLYO[wv], v.sets, "3", { tempo: "X0X0", rest: "90 s" });
+  const jB = at ? (x => Object.assign(x, { name: x.name.replace("Athletik: ", "A2 "), sets: Math.min(v.sets, 5), note: x.note + (v.sets > 5 ? ". Nur bei den ersten 5 Sätzen der A1-Übung" : "") }))(aw("jumpB")) : PX("A2 Box Jump stehend", v.sets, "3", { rest: "90 s" });
   return { block: "final", label: "Speed-Welle " + (wv + 1) + " · Woche " + (i % 3 + 1), note: "Welle " + (wv + 1) + ": " + v.sets + "×" + v.reps + ", Tempo " + v.tempo + ", " + v.acc + ". Jede Wiederholung mit maximaler Power und perfekter Technik.", sessions: [
-    sess(0, "Explosiv Oberkörper", [MC(), ...(full ? [PX("A1 Speed-Bankdrücken", v.sets, v.reps, { pct: "45–55", lift: "bp", tempo: v.tempo, rest: "45 s" }), PX("A2 Medizinball-Brustpass", v.sets, "3", { rest: "60 s" })] : [PX("A Medizinball-Stoß explosiv", 5, "3")]), PX("B Klimmzüge", 3, "6–8"), PX("C Face Pulls", 3, "15")]),
-    sess(1, "Speed Deadlift", [MC(), sp("A1 Speed Deadlift", "dl"), PX("A2 " + PLYO[wv], v.sets, "3", { tempo: "X0X0", rest: "90 s" }), PX("C1 Split Squat", 3, "6 je Seite"), PX("C2 Glute Ham Raise", 3, "8"), PX("D Seitlicher Rumpf", 3, "30 s je Seite"), DECO()]),
-    sess(3, "Explosiv Oberkörper 2", [MC(), ...(full ? [PX("A Push Press explosiv", 5, "3", { pct: "60–70" })] : [PX("A Medizinball-Rotationswurf", 4, "5 je Seite")]), PX("B Rudern explosiv", 4, "5"), PX("C Pallof Press", 3, "10 je Seite")]),
-    sess(4, sq ? "Speed-Kniebeuge & Strength-Speed" : "Strength-Speed Deadlift", [MC(), ...(sq ? [sp("A1 Speed-Kniebeuge", "sq"), PX("A2 Box Jump stehend", v.sets, "3", { rest: "90 s" }), PX("B Deadlift 4\" Defizit, maximal explosiv", 4, "2", { pct: "60–70", lift: "dl" })]
+    sess(0, "Explosiv Oberkörper", [MC(), ...(at ? [athSport(c, 1)] : []), ...(full ? [PX("A1 Speed-Bankdrücken", v.sets, v.reps, { pct: "45–55", lift: "bp", tempo: v.tempo, rest: "45 s" }), PX("A2 Medizinball-Brustpass", v.sets, "3", { rest: "60 s" })] : [PX("A Medizinball-Stoß explosiv", 5, "3")]), PX("B Klimmzüge", 3, "6–8"), PX("C Face Pulls", 3, "15")]),
+    sess(1, "Speed Deadlift", [MC(), ...(at ? [aw("cod")] : []), sp("A1 Speed Deadlift", "dl"), jA, PX("C1 Split Squat", 3, "6 je Seite"), PX("C2 Glute Ham Raise", 3, "8"), PX("D Seitlicher Rumpf", 3, "30 s je Seite"), DECO()]),
+    sess(3, "Explosiv Oberkörper 2", [MC(), ...(at ? [athSport(c, 0)] : []), ...(full ? [PX("A Push Press explosiv", 5, "3", { pct: "60–70" })] : [PX("A Medizinball-Rotationswurf", 4, "5 je Seite")]), PX("B Rudern explosiv", 4, "5"), PX("C Pallof Press", 3, "10 je Seite")]),
+    sess(4, sq ? "Speed-Kniebeuge & Strength-Speed" : "Strength-Speed Deadlift", [MC(), ...(at ? [aw("dec")] : []), ...(sq ? [sp("A1 Speed-Kniebeuge", "sq"), jB, PX("B Deadlift 4\" Defizit, maximal explosiv", 4, "2", { pct: "60–70", lift: "dl" })]
       : [PX("A1 Deadlift 4\" Defizit, maximal explosiv", 5, "2", { pct: "60–70", lift: "dl", note: "Strength-Speed" }), PX("A2 Box Jump stehend", 5, "3", { rest: "90 s" }), PX("B Frontkniebeuge explosiv", 3, "3")]), PX("C1 Reverse Hyperextension", 3, "10–12"), PX("C2 Hanging Leg Raise", 3, "8–10"), DECO()])] };
 }
 
@@ -2112,6 +2168,8 @@ const nextMonday = () => { const t = dayStart(Date.now()); return wdIdx(t) === 0
 function openProgram(plan, target) {
   const cfg = plan ? clone(plan.cfg) : { goal: "max", scope: "full", hyp: "anaconda", hypWeeks: 3, norw: 8, supra: "none", tests: true, conj: [], rm: { dl: "", sq: "", bp: "" } };
   if (!cfg.conj) cfg.conj = CONJ_DEF[cfg.scope].slice();
+  if (cfg.sport == null) cfg.sport = "";
+  if (!plan) { const sp = target ? target.sport : S.profile && S.profile.sport; if (sp && ATH_SPORTS[sp]) { cfg.sport = sp; cfg.goal = "explosive"; } }
   ui.pg = { id: plan ? plan.id : null, created: plan ? plan.created : null, name: plan ? plan.name : "", anchor: plan ? plan.anchor : nextMonday(), cfg, target: target ? target.id : null, targetName: target ? target.name : null, err: "", pw: 0 };
   ui.screen = "program"; renderProgramBuilder(); window.scrollTo(0, 0);
 }
@@ -2144,7 +2202,10 @@ function renderProgramBuilder() {
   w.append(sec(1, "Trainingsumfang", el("div", { class: "tpls", role: "group" },
     el("button", { class: "toggle tpl", "aria-pressed": String(!c.compact), onclick: () => { c.compact = false; renderProgramBuilder(); } }, "Regulär: 4 Einheiten pro Woche", el("span", { text: "Mo, Di, Do, Fr · mit dieser Auswahl Ø " + avgOf(false) + " pro Woche" })),
     el("button", { class: "toggle tpl", "aria-pressed": String(!!c.compact), onclick: () => { c.compact = true; renderProgramBuilder(); } }, "Kompakt: 3 Einheiten pro Woche", el("span", { text: "Mo, Mi, Fr · mit dieser Auswahl Ø " + avgOf(true) + " pro Woche" })))));
-  w.append(sec(2, "Ziel am Ende", pick(P_GOALS, "goal")));
+  w.append(sec(2, "Ziel am Ende", pick(P_GOALS, "goal"), c.goal === "explosive" ? el("div", { class: "stack", style: "gap:6px" },
+    el("span", { class: "eyebrow", text: "Athletik für Sportart" }),
+    el("p", { class: "small-t muted", style: "margin:0", text: "Ab dem Norwegischen Block: Richtungswechsel, einbeinige Sprünge, Abbremsen und Isometrie in Sprintpositionen, direkt nach dem Aufwärmen. Phase 1 Isometrie & Landungen, Phase 2 einbeinige Sprünge & Richtungswechsel, Speed-Wellen reaktiv + Sportart-Akzente." }),
+    pick(ATH_SPORTS, "sport")) : null));
   w.append(sec(3, "Was wird periodisiert?", pick(P_SCOPES, "scope", k => { c.conj = CONJ_DEF[k].slice(); return k; })));
   w.append(sec(4, "Hypertrophie-Teil", pick(P_HYP, "hyp"),
     hypBuilder(c),
@@ -2351,7 +2412,7 @@ function programCard(p, isActive, editable, client) {
 
 /* ---------- session (logging) ---------- */
 /* jumps (box jump, plyometrics): height in cm instead of kg, reps stay */
-const isJump = x => !x.unit && /box ?jump|plyometr|sprung|jump/i.test(x.name || "");
+const isJump = x => !x.unit && /box ?jump|plyometr|sprung|jump|lateral bound|stemmschritt/i.test(x.name || "") && !/skater|split squat jump|drop landing/i.test(x.name || "");
 /* Kombi-Übungen ("Motor Control: Dead Bug, Bird Dog, Krabbeln"): ein Satz je Teilübung, beschriftet mit ihrem Namen */
 const comboParts = x => { const m = /^Motor Control: (.+)$/.exec(x.name || ""); const a = m ? m[1].split(/\s*,\s*/).filter(Boolean) : []; return a.length > 1 ? a : null; };
 function comboFix(x) {
@@ -2491,7 +2552,7 @@ function startSession(plan, dayIdx) {
 }
 function persistSes() { if (ui.ses && ui.ses.editId) return; lsSet("tt-session-" + S.uid, ui.ses); }
 /* re-open a saved training for corrections; Kraftblock exercises can still be swapped if it was in the first week of a period */
-const EX_PFX = /^((Support|Assistenz): |[A-E]\d? )/;
+const EX_PFX = /^((Support|Assistenz|Athletik): |[A-E]\d? )/;
 const exPrefix = n => (EX_PFX.exec(n || "") || [""])[0];
 const exBare = n => String(n || "").replace(EX_PFX, "").trim();
 function matchPlanEx(plan, wi, ps, names) {
