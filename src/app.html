@@ -2480,6 +2480,15 @@ function nextSug(x) {
   if (x.unit === "cm" || x.unit === "s") return null;
   const last = lastFor(x.name); if (!last) return null;
   const work = last.sets.map((q, j) => ({ q, j })).filter(o => !o.q.w && o.q.kg != null);
+  /* andere Ziel-Wdh. als letztes Mal (z. B. 20 → 15): Gewicht über das geschätzte 1RM umrechnen, inkl. RIR */
+  const j0 = (x.sets || []).findIndex(q => !q.w), tNow = tgtReps(x, j0 < 0 ? 0 : j0), tThen = last.target ? tgtReps({ target: last.target }) : null;
+  if (tNow && tThen && (tNow[0] !== tThen[0] || tNow[1] !== tThen[1]) && work.length && !isJump(x)) {
+    const rc = x.rir || x.rirSets ? (r => (r[0] + r[1]) / 2)(rng(rirStr(x, Math.max(0, j0)))) : 2, bw = bwOf(x);
+    const e1 = work.reduce((a, o) => a + (o.q.kg + bw) * (1 + (o.q.reps + (o.q.rir != null ? o.q.rir : rc)) / 30), 0) / work.length;
+    const tr = (tNow[0] + tNow[1]) / 2, raw = e1 / (1 + (tr + rc) / 30) - bw, step = raw + bw >= 20 ? 2.5 : 1, kg = Math.max(0, Math.round(raw / step) * step);
+    const ts = t => t[0] === t[1] ? String(t[0]) : t[0] + "–" + t[1];
+    return { kg, retarget: true, up: kg > work[0].q.kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg" + (bw ? " Zusatz" : "") + " für " + ts(tNow) + " Wdh." + (x.rir || x.rirSets ? " bei RIR " + rirStr(x, Math.max(0, j0)) : "") + ". Letztes Mal (" + fdate(last.at) + ") war das Ziel " + ts(tThen) + " Wdh. (" + work.map(o => fmtNum(o.q.kg) + " × " + o.q.reps + (o.q.rir != null ? " @ " + fmtNum(o.q.rir) : "")).join(", ") + "), daraus umgerechnet über dein geschätztes Maximum (≈ " + fmtNum(Math.round(e1 - bw)) + " kg)." };
+  }
   if (x.goalReps && work.length && work.every(o => o.q.reps >= x.goalReps)) {
     const ref = Math.max(...work.map(o => o.q.kg));
     const prev = lastNFor(x.name, 2)[1];
@@ -2522,7 +2531,7 @@ function bestCm(name) {
   return best;
 }
 function lastFor(name) {
-  const find = logs => { const f = findEx(logs, name, e => e.sets.some(s => s.reps)); return f ? { at: f.l.at, sets: f.x.sets.filter(s => s.reps), uni: !!f.x.uni, as: exKey(f.x.name) !== exKey(name) || exBare(f.x.name) !== exBare(name) ? exBare(f.x.name) : null } : null; };
+  const find = logs => { const f = findEx(logs, name, e => e.sets.some(s => s.reps)); return f ? { at: f.l.at, sets: f.x.sets.filter(s => s.reps), uni: !!f.x.uni, target: f.x.target || "", as: exKey(f.x.name) !== exKey(name) || exBare(f.x.name) !== exBare(name) ? exBare(f.x.name) : null } : null; };
   return find(histLogs()) || (ui.ses && ui.ses.editId ? find(S.logs.filter(l => l.id !== ui.ses.editId)) : null);
 }
 /* Werte vom letzten Mal automatisch eintragen (grau = übernommen, zählt erst nach Antippen/RIR) */
@@ -2540,6 +2549,9 @@ function prefillSets(x) {
   const jump = isJump(x);
   x.sets.forEach((st, j) => { const ls = last.sets[j]; if (!ls || st.kg !== "" && st.kg != null || st.reps !== "" && st.reps != null || st.cm) return;
     if (jump) { if (ls.cm == null) return; st.cm = String(ls.cm); } else st.kg = ls.kg == null ? "" : String(ls.kg);
+    const tn = tgtReps(x, j), re = x.sug && x.sug.retarget && !st.w && !st.lab;
+    if (re) { st.kg = String(x.sug.kg); st.reps = String(Math.min(tn[1], Math.max(tn[0], ls.reps))); st.pre = true; st.preKg = x.sug.kg;
+      if (x.uni) { st.repsL = st.repsR = st.reps; } return; }
     if (st.lab) st.kg = "";
     if (x.uni) { st.repsL = String(ls.repsL != null ? ls.repsL : ls.reps); st.repsR = String(ls.repsR != null ? ls.repsR : ls.reps); }
     st.reps = String(ls.reps); st.pre = true; st.preKg = numOf(st.kg); });
