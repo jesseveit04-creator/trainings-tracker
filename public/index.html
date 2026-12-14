@@ -2572,6 +2572,8 @@ function toggleUni(x) {
     if (x.uni && !st.repsL && !st.repsR && st.reps) { st.repsL = st.repsR = st.reps; } });
   if (x.sug && x.sug.kg != null) x.sug = { ...x.sug, kg: r(x.sug.kg), text: x.sug.text + (x.uni ? " Für unilateral halbiert: " + fmtNum(r(x.sug.kg)) + " kg je Seite." : "") };
 }
+/* letzte Notiz zu dieser Übung (auch wenn das Training danach keine hatte) */
+function lastNote(name) { const f = findEx(histLogs(), name, e => !!(e.note && e.note.trim())); return f ? { at: f.l.at, note: f.x.note.trim() } : null; }
 function prefillSets(x) {
   const last = lastFor(x.name); if (!last) return;
   const jump = isJump(x);
@@ -2613,7 +2615,7 @@ function editLog(l) {
   ui.ses = { v2: true, editId: l.id, editEnd: l.end, planId: l.planId, planName: l.planName, dayIdx: l.dayIdx, dayName: l.dayName, at: l.at, note: l.note || "", ...(l.test ? { test: l.test } : {}),
     exercises: (l.exercises || []).map((x, k, all) => {
       const cm = x.unit === "cm" || x.unit === "s";
-      const e = { name: x.name, target: x.target || "", uni: !!x.uni, unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
+      const e = { name: x.name, target: x.target || "", uni: !!x.uni, note: x.note || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
         sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
           : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, ...(q.lab ? { lab: q.lab } : {}), ...(q.repsL != null ? { repsL: String(q.repsL), repsR: String(q.repsR) } : {}) }) };
       if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
@@ -2737,6 +2739,7 @@ function renderSession() {
           el("datalist", { id: "alts-" + x.cat }, (LIFT_ALTS[x.cat] || []).map(n => el("option", { value: n }))))
         : el("div", { class: "between" }, el("h3", { text: x.name }), el("span", { class: "muted small-t num", text: "Ziel " + x.target + (hasRir ? " · RIR " + rirSummary(x) : "") })),
       x.info ? el("div", { class: "last", text: x.info }) : null,
+      (ln => ln ? el("div", { class: "rir-sug", style: "background:var(--warn-bg)", text: "📝 Deine Notiz vom " + fdate(ln.at) + ": " + ln.note }) : null)(s.test ? null : lastNote(x.name)),
       videoBlock(x.name, /^pk-/.test(s.planId)),
       isBW(x.name) && hasRir ? el("label", { class: "row", style: "align-items:center;gap:8px", for: "se-" + i + "-bw" }, el("span", { class: "small-t muted", text: "Körpergewicht (kg)" }),
         el("input", { id: "se-" + i + "-bw", type: "number", inputmode: "decimal", min: "30", max: "250", step: "0.5", style: "max-width:6rem", value: bodyW() || "", placeholder: "z. B. 80",
@@ -2749,7 +2752,9 @@ function renderSession() {
       el("table", { class: "sets" }, el("thead", {}, el("tr", {}, x.combo ? el("th", { colspan: "2", style: "text-align:left", text: "Übung" }) : el("th", { text: cm && !/^pk-/.test(s.planId) && !x.hold ? "Versuch" : "Satz" }), x.combo ? null : el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : x.uni && uniOk(x) ? "kg/Seite" : "kg" }), el("th", { text: cm ? "" : x.uni && uniOk(x) ? "Wdh. L / R" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
       hint,
       cm || x.combo ? null : el("div", { class: "row" }, el("button", { class: "small", onclick: () => { x.sets.push({ kg: "", reps: "", rir: "", w: false }); if (x.rirSets) x.rirSets.push(x.rirSets[x.rirSets.length - 1]); persistSes(); renderSession(); } }, "+ Satz"),
-        x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null)));
+        x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null),
+      s.test ? null : el("label", { for: "se-" + i + "-no", style: "margin-top:4px" }, el("span", { class: "small-t muted", text: "Notiz zur Übung (wird nächstes Mal angezeigt)" }),
+        el("input", { id: "se-" + i + "-no", maxlength: "200", value: x.note || "", placeholder: "z. B. 3. Satz mit Langhantel, Sitz Stufe 4", oninput: e => { x.note = e.target.value; persistSes(); } }))));
     refresh();
   });
   if (!s.test) {
@@ -2773,6 +2778,7 @@ function renderSession() {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
         ? { name: x.name, target: x.target, unit: x.unit, ...(x.hold ? { hold: true } : {}), sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
         : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0 && !q.pre).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(x.uni && (q.repsL || q.repsR) ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0 } : {}), ...(q.lab ? { lab: q.lab } : {}), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; })()), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}), ...(x.uni ? { uni: true } : {}) });
+      exercises.forEach((o, k) => { const n = ((s.exercises[k] || {}).note || "").trim(); if (n) o.note = n; });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
       const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: s.editId ? (s.editEnd || Date.now()) : Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}), ...(s.editId ? { edited: Date.now() } : {}) };
       const ok = await write("log", () => S.db.doc(me() + "/logs/" + (s.editId || rid("l"))).set(log));
@@ -2811,7 +2817,8 @@ function renderHistory(w, logs, withTitle) {
       el("span", {}, el("strong", { text: l.dayName }), el("span", { class: "muted", text: " · " + l.planName })),
       el("span", { class: "muted small-t", text: sets + " Sätze" + (volume(l) ? " · " + kgfmt(volume(l)) : "") })));
     if (open) li.append(el("div", { class: "logd" },
-      (l.exercises || []).filter(x => x.sets.length).map(x => el("div", {}, el("strong", { text: x.name + ": " }), x.sets.map(setTxt).join(" · ") + (x.unit === "cm" && x.sets.length ? " (Bestwert " + fmtNum(Math.max(...x.sets.map(q => q.cm))) + " cm)" : x.unit === "s" && x.sets.length ? " (Bestzeit " + fmtNum(Math.min(...x.sets.map(q => q.sec))) + " s)" : ""))),
+      (l.exercises || []).filter(x => x.sets.length || x.note).map(x => el("div", {}, el("strong", { text: x.name + ": " }), x.sets.map(setTxt).join(" · ") + (x.unit === "cm" && x.sets.length ? " (Bestwert " + fmtNum(Math.max(...x.sets.map(q => q.cm))) + " cm)" : x.unit === "s" && x.sets.length ? " (" + (x.hold ? "längste " + fmtNum(Math.max(...x.sets.map(q => q.sec))) : "Bestzeit " + fmtNum(Math.min(...x.sets.map(q => q.sec)))) + " s)" : ""),
+        x.note ? el("div", { class: "muted small-t", text: "📝 " + x.note }) : null)),
       isTestLog(l) && Object.keys(testResults(l)).length ? el("div", {}, el("strong", { text: "Testergebnis: " }), Object.entries(testResults(l)).map(([k, r]) => k + " " + fmtNum(r.v) + " " + r.unit).join(" · ")) : null,
       l.end ? el("div", { class: "muted", text: "Dauer " + Math.round((l.end - l.at) / 60000) + " min" }) : null,
       l.note ? el("div", { class: "muted", text: "Notiz: " + l.note }) : null,
