@@ -83,6 +83,8 @@ nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius
 nav.tabs button[aria-current=page] { color: var(--ink); border-bottom-color: var(--accent); }
 nav.tabs button.coach { color: var(--warn); }
 table.sets tr.pre input { color: var(--muted); font-style: italic; }
+table.sets tr.uni-r td { padding-top: 0; }
+.sets tr.uni-r td:first-child { width: auto; font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit; }
 nav.tabs button.home { display: inline-flex; align-items: center; padding: 8px 10px; }
 nav.tabs button.coach[aria-current=page] { border-bottom-color: var(--warn); }
 nav.tabs button.pain { color: var(--pain); font-weight: 700; }
@@ -2420,7 +2422,8 @@ function comboFix(x) {
   x.combo = true; if (/^1 × /.test(x.target || "")) x.target = parts.length + " Übungen, zusammen " + x.target.slice(4);
   x.sets = parts.map((lab, j) => { const o = x.sets[j] && x.sets.length === parts.length ? x.sets[j] : { kg: "", reps: "", rir: "", cm: "" }; return { ...o, lab, w: false }; });
 }
-const setTxt = q => q.lab ? q.lab + " " + q.reps : q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" + (q.reps > 1 ? " × " + q.reps : "") : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + (q.repsL != null ? q.repsL + " L / " + q.repsR + " R" : q.reps) + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
+const sideTxt = (q, sd) => sd + " " + (q["kg" + sd] != null ? fmtNum(q["kg" + sd]) : q.kg != null ? fmtNum(q.kg) : "–") + " kg × " + (q["reps" + sd] != null ? q["reps" + sd] : q.reps) + (q["rir" + sd] != null ? " @ " + fmtNum(q["rir" + sd]) : "");
+const setTxt = q => q.kgL != null || q.rirL != null ? (q.w ? "Aufw. " : "") + sideTxt(q, "L") + " / " + sideTxt(q, "R") : q.lab ? q.lab + " " + q.reps : q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" + (q.reps > 1 ? " × " + q.reps : "") : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + (q.repsL != null ? q.repsL + " L / " + q.repsR + " R" : q.reps) + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
 const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(parseFloat(String(v).replace(",", ".")));
 const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
 const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
@@ -2565,11 +2568,15 @@ function lastFor(name) {
 /* Werte vom letzten Mal automatisch eintragen (grau = übernommen, zählt erst nach Antippen/RIR) */
 /* unilateral: kg je Seite (halbiert), Wdh. getrennt für links/rechts; für die Logik zählt die schwächere Seite */
 const uniOk = x => !(x.unit === "cm" || x.unit === "s") && !x.combo && !isJump(x);
+/* je Seite eigene kg/Wdh./RIR; für die Logik: kg = Mittel, Wdh. und RIR = schwächere Seite */
+const uniSync = st => { const a = numOf(st.kgL), b = numOf(st.kgR); st.kg = a != null && b != null ? String(Math.round((a + b) / 2 * 100) / 100) : a != null ? String(a) : b != null ? String(b) : "";
+  const ra = numOf(st.rirL), rb = numOf(st.rirR); st.rir = ra != null && rb != null ? String(Math.min(ra, rb)) : ra != null ? String(ra) : rb != null ? String(rb) : ""; uniReps(st); };
 const uniReps = st => { const a = parseInt(st.repsL, 10), b = parseInt(st.repsR, 10); st.reps = a > 0 && b > 0 ? String(Math.min(a, b)) : a > 0 ? String(a) : b > 0 ? String(b) : ""; };
 function toggleUni(x) {
   x.uni = !x.uni; const f = x.uni ? 0.5 : 2, r = v => Math.round(v * f * 2) / 2;
   x.sets.forEach(st => { const k = numOf(st.kg); if (k != null) st.kg = String(r(k)); if (st.preKg != null) st.preKg = r(st.preKg);
-    if (x.uni && !st.repsL && !st.repsR && st.reps) { st.repsL = st.repsR = st.reps; } });
+    if (x.uni && !st.repsL && !st.repsR && st.reps) { st.repsL = st.repsR = st.reps; }
+    if (x.uni) { st.kgL = st.kgR = st.kg; st.rirL = st.rirR = st.rir; } else { delete st.kgL; delete st.kgR; delete st.rirL; delete st.rirR; } });
   if (x.sug && x.sug.kg != null) x.sug = { ...x.sug, kg: r(x.sug.kg), text: x.sug.text + (x.uni ? " Für unilateral halbiert: " + fmtNum(r(x.sug.kg)) + " kg je Seite." : "") };
 }
 /* letzte Notiz zu dieser Übung (auch wenn das Training danach keine hatte) */
@@ -2581,9 +2588,10 @@ function prefillSets(x) {
     if (jump) { if (ls.cm == null) return; st.cm = String(ls.cm); } else st.kg = ls.kg == null ? "" : String(ls.kg);
     const tn = tgtReps(x, j), re = x.sug && x.sug.retarget && !st.w && !st.lab;
     if (re) { st.kg = String(x.sug.kg); st.reps = String(Math.min(tn[1], Math.max(tn[0], ls.reps))); st.pre = true; st.preKg = x.sug.kg;
-      if (x.uni) { st.repsL = st.repsR = st.reps; } return; }
+      if (x.uni) { st.repsL = st.repsR = st.reps; st.kgL = st.kgR = st.kg; } return; }
     if (st.lab) st.kg = "";
-    if (x.uni) { st.repsL = String(ls.repsL != null ? ls.repsL : ls.reps); st.repsR = String(ls.repsR != null ? ls.repsR : ls.reps); }
+    if (x.uni) { st.repsL = String(ls.repsL != null ? ls.repsL : ls.reps); st.repsR = String(ls.repsR != null ? ls.repsR : ls.reps);
+      st.kgL = ls.kgL != null ? String(ls.kgL) : st.kg; st.kgR = ls.kgR != null ? String(ls.kgR) : st.kg; }
     st.reps = String(ls.reps); st.pre = true; st.preKg = numOf(st.kg); });
 }
 function startSession(plan, dayIdx) {
@@ -2617,7 +2625,7 @@ function editLog(l) {
       const cm = x.unit === "cm" || x.unit === "s";
       const e = { name: x.name, target: x.target || "", uni: !!x.uni, note: x.note || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
         sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
-          : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, ...(q.lab ? { lab: q.lab } : {}), ...(q.repsL != null ? { repsL: String(q.repsL), repsR: String(q.repsR) } : {}) }) };
+          : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, ...(q.lab ? { lab: q.lab } : {}), ...(q.repsL != null ? { repsL: String(q.repsL), repsR: String(q.repsR) } : {}), ...(q.kgL != null ? { kgL: String(q.kgL), kgR: String(q.kgR != null ? q.kgR : q.kgL) } : {}), ...(q.rirL != null ? { rirL: String(q.rirL), rirR: String(q.rirR != null ? q.rirR : q.rirL) } : {}) }) };
       if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
       const px = ps && (all.__m || (all.__m = matchPlanEx(plan, wi, ps, all.map(z => z.name))))[k];
       if (px) { e.info = exInfo({ ...px, name: x.name }, plan.cfg.rm); if (canSwap(plan, wi, px)) return Object.assign(e, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); }
@@ -2673,9 +2681,26 @@ function renderSession() {
         st.sug = sug;
         const pk0 = n > 0 ? eff(x.sets[work[n - 1]]) : null, base = st.preKg;
         const want = sug == null || base == null || n === 0 ? sug : sug > pk0 ? Math.max(base, sug) : sug < pk0 ? Math.min(base, sug) : base;
-        if (st.pre && live && want != null && !isJump(x) && numOf(st.kg) !== want) { st.kg = String(want); if (kgIn[j]) kgIn[j].value = st.kg; }
+        if (st.pre && live && want != null && !isJump(x) && numOf(st.kg) !== want && !(x.uni && (n > 0 || st.uniScaled))) {
+          if (x.uni && kgIn[j] && kgIn[j].side) { const f = base ? want / base : 1, r = v => Math.round(v * 2) / 2, a = numOf(st.kgL), b = numOf(st.kgR);
+            st.kgL = a != null ? String(r(a * f)) : String(want); st.kgR = b != null ? String(r(b * f)) : String(want); st.uniScaled = true; uniSync(st); kgIn[j].side("L", "value", st.kgL); kgIn[j].side("R", "value", st.kgR); }
+          else { st.kg = String(want); if (kgIn[j]) kgIn[j].value = st.kg; } }
         if (kgIn[j]) kgIn[j].placeholder = sug != null ? fmtNum(sug) : "kg";
-        if (why && st.kg === "") msgs.push(why);
+        if (why && st.kg === "" && !x.uni) msgs.push(why);
+        /* unilateral: jede Seite nach ihrer eigenen RIR / ihren Wdh. aus dem Satz davor */
+        if (x.uni && n > 0 && kgIn[j] && kgIn[j].side) {
+          const pv = x.sets[work[n - 1]], live2 = !pv.pre, t = rirStr(x, j), trS = tgtReps(x, work[n - 1]);
+          ["L", "R"].forEach(sd => {
+            const pk = numOf(pv["kg" + sd]) != null ? numOf(pv["kg" + sd]) : eff(pv), pr = numOf(pv["rir" + sd]), prr = parseInt(pv["reps" + sd], 10), rd = repDev(prr, trS);
+            if (pk == null) return;
+            const rl = hasRir && pr != null ? (([lo, hi]) => pr < lo ? pr - (lo + hi) / 2 : 0)(rng(t)) : 0;
+            const byReps = rd < 0 && rd <= rl, sg = byReps ? rirScale(pk, rd, 0) : hasRir && pr != null ? adjustKg(pk, pr, rng(t), 0) : pk;
+            st["sug" + sd] = sg; kgIn[j].side(sd, "placeholder", fmtNum(sg));
+            if (st.pre && live2 && numOf(st["kg" + sd]) !== sg) { st["kg" + sd] = String(sg); kgIn[j].side(sd, "value", st["kg" + sd]); uniSync(st); }
+            if (sg !== pk && (st.pre || st["kg" + sd] === "")) msgs.push((n + 1) + ". Arbeitssatz " + (sd === "L" ? "links" : "rechts") + ": " + fmtNum(sg) + " kg statt " + fmtNum(pk) + " kg, weil " + (byReps ? "nur " + prr + " statt " + trS[0] + " Wdh." : "RIR " + fmtNum(pr) + " (Ziel " + t + ")"));
+          });
+          if (st.sugL != null && st.sugR != null) st.sug = (st.sugL + st.sugR) / 2;
+        }
         if (x.goalReps && parseInt(st.reps, 10) >= x.goalReps && repIn[j]) repIn[j].classList.add("hit"); else if (repIn[j]) repIn[j].classList.remove("hit");
       });
       const top = work.length ? eff(x.sets[work[0]]) : null, ramp = { 1: [.6], 2: [.5, .75], 3: [.4, .6, .8] }[warms.length] || warms.map((_, k) => .3 + .55 * k / Math.max(1, warms.length - 1));
@@ -2693,6 +2718,29 @@ function renderSession() {
       }
       const jump = isJump(x);
       const conf = () => { if (!st.pre) return; st.pre = false; const r = document.getElementById(id + "k") && document.getElementById(id + "k").closest("tr"); if (r) { r.classList.remove("pre"); r.classList.toggle("done", !!st.reps); } persistSes(); };
+      if (x.uni && uniOk(x)) {
+        if (st.kgL == null) st.kgL = st.kg || ""; if (st.kgR == null) st.kgR = st.kg || ""; if (st.rirL == null) st.rirL = st.rir || ""; if (st.rirR == null) st.rirR = st.rir || "";
+        const cls = () => (st.pre ? "pre" : st.reps ? "done" : "") + (st.w ? " warm" : "");
+        const confU = () => { if (!st.pre) return; st.pre = false; rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); };
+        const upd = () => { uniSync(st); rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); refresh(); };
+        const side = sd => sd === "L" ? "links" : "rechts", ls = last && last.sets[j];
+        const mk = sd => ({
+          k: el("input", { id: id + "k" + sd, onfocus: confU, type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht " + side(sd) + ", Satz " + (j + 1), value: st["kg" + sd], placeholder: "kg", style: "flex:1;min-width:3.2rem;width:100%", oninput: e => { st["kg" + sd] = e.target.value; upd(); } }),
+          r: el("input", { id: id + "r" + sd, onfocus: confU, type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen " + side(sd) + ", Satz " + (j + 1), value: st["reps" + sd] || "",
+            placeholder: ls ? String(ls["reps" + sd] != null ? ls["reps" + sd] : ls.reps) : tgtReps(x, j) ? String(tgtReps(x, j)[0]) : "Wdh.", oninput: e => { st["reps" + sd] = e.target.value; st.pre = false; upd(); } }),
+          i: hasRir && (!st.w || x.rirSets) ? el("input", { id: id + "i" + sd, onfocus: confU, type: "number", inputmode: "decimal", min: "0", max: "10", step: "0.5", "aria-label": "RIR " + side(sd) + ", Satz " + (j + 1), value: st["rir" + sd], placeholder: rirStr(x, j), oninput: e => { st["rir" + sd] = e.target.value; upd(); } }) : null });
+        const L = mk("L"), R = mk("R");
+        kgIn[j] = { set value(v) { L.k.value = v; R.k.value = v; }, set placeholder(v) { L.k.placeholder = v; R.k.placeholder = v; }, side: (sd, prop, v) => { (sd === "L" ? L : R).k[prop] = v; } };
+        repIn[j] = L.r;
+        const workNoU = x.sets.slice(0, j + 1).filter(q => !q.w).length;
+        const tag = sd => el("span", { class: "small-t", style: "font-weight:700;min-width:.8rem;color:var(--muted)", text: sd });
+        const rowL = el("tr", { class: cls() },
+          el("td", { rowspan: "2" }, el("button", { class: "settype " + (st.w ? "st-W" : "st-A"), "aria-label": "Satz " + (j + 1) + ": " + (st.w ? "Aufwärmsatz" : "Arbeitssatz " + workNoU) + ". Tippen zum Wechseln", onclick: () => { st.w = !st.w; persistSes(); renderSession(); } }, st.w ? "W" : String(workNoU))),
+          el("td", {}, el("div", { style: "display:flex;align-items:center;gap:4px;min-width:5.5rem" }, tag("L"), L.k)), el("td", {}, L.r), hasRir ? el("td", {}, L.i) : null);
+        const rowR = el("tr", { class: cls() + " uni-r" },
+          el("td", {}, el("div", { style: "display:flex;align-items:center;gap:4px;min-width:5.5rem" }, tag("R"), R.k)), el("td", {}, R.r), hasRir ? el("td", {}, R.i) : null);
+        tb.append(rowL, rowR); return;
+      }
       const kg = jump ? el("input", { id: id + "k", onfocus: conf, type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm, Satz " + (j + 1), value: st.cm || "", placeholder: last && last.sets[j] && last.sets[j].cm != null ? fmtNum(last.sets[j].cm) : "cm",
           oninput: e => { st.cm = e.target.value; persistSes(); } })
         : el("input", { id: id + "k", onfocus: conf, type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht Satz " + (j + 1), value: st.kg, placeholder: "kg",
@@ -2724,7 +2772,7 @@ function renderSession() {
           x.added ? el("button", { class: "small ghost danger", onclick: () => { s.exercises.splice(i, 1); persistSes(); renderSession(); } }, "Entfernen") : null)),
       !s.test && uniOk(x) ? el("div", { class: "row", style: "align-items:center;gap:8px;margin:0 0 4px" },
         el("button", { class: "small" + (x.uni ? " primary" : ""), "aria-pressed": x.uni ? "true" : "false", onclick: () => { toggleUni(x); persistSes(); renderSession(); } }, (x.uni ? "✓ " : "") + "Unilateral (L/R)"),
-        x.uni ? el("span", { class: "small-t muted", text: "kg je Seite · Wdh. links und rechts" }) : null) : null,
+        x.uni ? el("span", { class: "small-t muted", text: "Je Satz eine Zeile für links (L) und rechts (R): kg, Wdh. und RIR" }) : null) : null,
       x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt ab jetzt für alle folgenden Einheiten" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
@@ -2749,7 +2797,7 @@ function renderSession() {
       x.sug ? el("div", { class: "rir-sug" + (x.sug.up ? " up" : ""), text: x.sug.text }) : null,
       cm || x.combo ? null : el("p", { class: "small-t muted", style: "margin:0", text: "W = Aufwärmsatz, Zahl = Arbeitssatz. Tippe darauf, um die Satzart zu ändern." }),
       best && !/^pk-/.test(s.planId) ? el("div", { class: "last num", style: "font-weight:600;color:var(--ink)", text: "Bestwert bisher: " + fmtNum(best.v) + " " + x.unit + " (" + fdate(best.at) + ")" }) : null,
-      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, x.combo ? el("th", { colspan: "2", style: "text-align:left", text: "Übung" }) : el("th", { text: cm && !/^pk-/.test(s.planId) && !x.hold ? "Versuch" : "Satz" }), x.combo ? null : el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : x.uni && uniOk(x) ? "kg/Seite" : "kg" }), el("th", { text: cm ? "" : x.uni && uniOk(x) ? "Wdh. L / R" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
+      el("table", { class: "sets" }, el("thead", {}, el("tr", {}, x.combo ? el("th", { colspan: "2", style: "text-align:left", text: "Übung" }) : el("th", { text: cm && !/^pk-/.test(s.planId) && !x.hold ? "Versuch" : "Satz" }), x.combo ? null : el("th", { text: cm ? (sec ? "Zeit (s)" : "Höhe (cm)") : isJump(x) ? "Höhe (cm)" : "kg" }), el("th", { text: cm ? "" : "Wdh." }), hasRir ? el("th", { text: "RIR" }) : null)), tb),
       hint,
       cm || x.combo ? null : el("div", { class: "row" }, el("button", { class: "small", onclick: () => { x.sets.push({ kg: "", reps: "", rir: "", w: false }); if (x.rirSets) x.rirSets.push(x.rirSets[x.rirSets.length - 1]); persistSes(); renderSession(); } }, "+ Satz"),
         x.sets.length > 1 ? el("button", { class: "small ghost", onclick: () => { x.sets.pop(); persistSes(); renderSession(); } }, "− Satz") : null),
@@ -2777,7 +2825,8 @@ function renderSession() {
     el("button", { class: "primary", onclick: async () => {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
         ? { name: x.name, target: x.target, unit: x.unit, ...(x.hold ? { hold: true } : {}), sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
-        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0 && !q.pre).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(x.uni && (q.repsL || q.repsR) ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0 } : {}), ...(q.lab ? { lab: q.lab } : {}), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; })()), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}), ...(x.uni ? { uni: true } : {}) });
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0 && !q.pre).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(x.uni && (q.repsL || q.repsR) ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0,
+            kgL: numOf(q.kgL) != null ? numOf(q.kgL) : q.sugL != null ? q.sugL : k, kgR: numOf(q.kgR) != null ? numOf(q.kgR) : q.sugR != null ? q.sugR : k, ...(numOf(q.rirL) != null ? { rirL: numOf(q.rirL) } : {}), ...(numOf(q.rirR) != null ? { rirR: numOf(q.rirR) } : {}) } : {}), ...(q.lab ? { lab: q.lab } : {}), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; })()), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}), ...(x.uni ? { uni: true } : {}) });
       exercises.forEach((o, k) => { const n = ((s.exercises[k] || {}).note || "").trim(); if (n) o.note = n; });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
       const log = { planId: s.planId, planName: s.planName, dayIdx: s.dayIdx, dayName: s.dayName, at: s.at, end: s.editId ? (s.editEnd || Date.now()) : Date.now(), note: (s.note || "").trim(), exercises, ...(s.test ? { test: s.test } : {}), ...(s.editId ? { edited: Date.now() } : {}) };
