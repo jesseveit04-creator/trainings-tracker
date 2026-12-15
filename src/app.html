@@ -2358,13 +2358,26 @@ const swapName = (plan, wi, nm) => {
   if (best) return best.name || nm;
   const m = (plan.swaps || {})[periodStart(plan, wi)]; return (m && m[nm]) || nm; };
 const canSwap = (plan, wi, x) => !/test/.test(plan.weeks[wi].block) && !x.unit && !/^(Motor Control|Dekompression)/.test(x.name);
+/* Zeit-Ziel ("2 × 20 s") gilt nur für echte Halteübungen. Wird z. B. "Griffkraft: Stange halten" gegen
+   "Splitkniebeuge" getauscht, wird daraus ein normales Ziel mit kg und Wdh. */
+const HOLD_RX = /halten|hold|plank|isometr|aushängen|hängen|stütz|wall ?sit|copenhagen|l-sit|seitlicher rumpf|carry|farmer|dekompression|marching|dehn|mobilis|stretch|sprint|lauf|tabata/i;
+const secTarget = t => /×\s*(max\.\s*)?(\d+(\s*[–-]\s*\d+)?\s*)?s\b/.test(String(t || ""));
+function unHold(e, nm) {
+  if (!secTarget(e.target) || HOLD_RX.test(nm || e.name)) return false;
+  const n = Math.max(1, Math.min(6, parseInt(e.target, 10) || 3)), R = S.rules || DEFAULT_RULES;
+  e.target = n + " × 10–12"; e.unit = null; e.hold = false; e.rirSets = null; e.rir = e.rir || (R.rirMin === R.rirMax ? String(R.rirMin) : R.rirMin + "–" + R.rirMax);
+  e.sets = Array.from({ length: n }, () => ({ kg: "", reps: "", rir: "", cm: "" }));
+  if (e.src) e.src = { ...e.src, reps: "10–12" };
+  e.info = exInfo({ ...(e.src || {}), name: nm || e.name, reps: "10–12" }, e.src && e.src.rm);
+  return true;
+}
 function startProgramSession(plan, wi, si) {
   const wk = plan.weeks[wi], s = wk.sessions[si], rm = plan.cfg.rm;
   ui.ses = { v2: true, planId: plan.id, planName: plan.name, dayIdx: wi * 100 + si, dayName: (wk.len === 8 ? "Z" : "W") + (wi + 1) + " · " + s.name, at: Date.now(),
     exercises: s.ex.map(x => { const r = rirFor(x, wk, plan.cfg), nm = swapName(plan, wi, x.name), src = { ...x, rm };
       const e = { name: nm, target: x.sets + " × " + x.reps, info: exInfo({ ...x, name: nm }, rm), unit: x.unit || null, rir: r.rir, rirSets: r.rirSets,
       ...(canSwap(plan, wi, x) ? { swap: true, orig: x.name, src } : {}),
-      sets: Array.from({ length: Math.max(1, Math.min(12, parseInt(x.sets, 10) || 1)) }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }; e.sug = nextSug(e); return e; }), note: "" };
+      sets: Array.from({ length: Math.max(1, Math.min(12, parseInt(x.sets, 10) || 1)) }, () => ({ kg: "", reps: "", rir: "", cm: "" })) }; unHold(e, nm); e.sug = nextSug(e); return e; }), note: "" };
   openSession();
 }
 function programCard(p, isActive, editable, client) {
@@ -2556,7 +2569,7 @@ function lastNote(name) { const f = findEx(histLogs(), name, e => !!(e.note && e
 function prefillSets(x) {
   const last = lastFor(x.name); if (!last) return;
   const jump = isJump(x);
-  x.sets.forEach((st, j) => { const ls = last.sets[j]; if (!ls || st.kg !== "" && st.kg != null || st.reps !== "" && st.reps != null || st.cm) return;
+  x.sets.forEach((st, j) => { const ls = last.sets[j]; if (!ls || ls.sec != null && x.unit !== "s" || st.kg !== "" && st.kg != null || st.reps !== "" && st.reps != null || st.cm) return;
     if (jump) { if (ls.cm == null) return; st.cm = String(ls.cm); } else st.kg = ls.kg == null ? "" : String(ls.kg);
     const tn = tgtReps(x, j), re = x.sug && x.sug.retarget && !st.w && !st.lab;
     if (re) { st.kg = String(x.sug.kg); st.reps = String(Math.min(tn[1], Math.max(tn[0], ls.reps))); st.pre = true; st.preKg = x.sug.kg;
@@ -2624,6 +2637,7 @@ function renderSession() {
   const s = ui.ses; upgradeSes(s);
   s.exercises.forEach(comboFix);
   /* Halte-/Zeitübungen ("2 × 30 s", "3 × 20–30 s je Seite", "1 × max. s"): Sekunden statt kg/Wdh., bei "je Seite" ein Feld pro Seite */
+  if (!s.test) s.exercises.forEach(x => { if ((x.hold || !x.unit) && !x.combo && !/^pk-/.test(s.planId) && unHold(x, x.name)) { x.pf = false; x.uni = null; x.sug = s.editId ? null : nextSug(x); persistSes(); } });
   if (!s.test) s.exercises.forEach(x => { if (x.unit || x.combo || !/×\s*(max\.\s*)?(\d+(\s*[–-]\s*\d+)?\s*)?s\b/.test(x.target || "")) return;
     const n = Math.max(1, x.sets.length) * (/je Seite/.test(x.target) ? 2 : 1);
     x.unit = "s"; x.hold = true; x.rir = null; x.rirSets = null; x.sug = null; x.uni = false;
@@ -2749,6 +2763,7 @@ function renderSession() {
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
             x.info = exInfo({ ...x.src, name: x.name }, x.src.rm);
+            if (x.hold && HOLD_RX.test(x.name)) {} else if (x.hold || secTarget(x.target)) unHold(x, x.name);
             x.sets = x.sets.map(st => st.pre || (st.kg === "" || st.kg == null) && !st.reps ? { kg: "", reps: "", rir: "", cm: "", w: !!st.w, ...(st.tReps ? { tReps: st.tReps } : {}) } : st);
             x.pf = false; x.uni = null; x.sug = s.editId ? null : nextSug(x); persistSes(); renderSession(); } }),
           (() => { const inp = document.createElement("span"); requestAnimationFrame(() => { const f = document.getElementById("se-" + i + "-nm"); if (f && inp.isConnected) inp.replaceWith(sugBox(f, () => f.dispatchEvent(new Event("change")))); }); return inp; })(),
