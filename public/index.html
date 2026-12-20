@@ -2436,7 +2436,8 @@ function comboFix(x) {
   x.sets = parts.map((lab, j) => { const o = x.sets[j] && x.sets.length === parts.length ? x.sets[j] : { kg: "", reps: "", rir: "", cm: "" }; return { ...o, lab, w: false }; });
 }
 const sideTxt = (q, sd) => sd + " " + (q["kg" + sd] != null ? fmtNum(q["kg" + sd]) : q.kg != null ? fmtNum(q.kg) : "–") + " kg × " + (q["reps" + sd] != null ? q["reps" + sd] : q.reps) + (q["rir" + sd] != null ? " @ " + fmtNum(q["rir" + sd]) : "");
-const setTxt = q => q.kgL != null || q.rirL != null ? (q.w ? "Aufw. " : "") + sideTxt(q, "L") + " / " + sideTxt(q, "R") : q.lab ? q.lab + " " + q.reps : q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" + (q.reps > 1 ? " × " + q.reps : "") : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + (q.repsL != null ? q.repsL + " L / " + q.repsR + " R" : q.reps) + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
+const sideM = (q, sd, k, u) => sd + " " + (q[k + sd] != null ? fmtNum(q[k + sd]) : "–") + " " + u + (k === "cm" && q["reps" + sd] > 1 ? " × " + q["reps" + sd] : "");
+const setTxt = q => q.secL !== undefined && q.sec != null ? sideM(q, "L", "sec", "s") + " / " + sideM(q, "R", "sec", "s") : q.cmL !== undefined && q.cm !== undefined ? (q.w ? "Aufw. " : "") + sideM(q, "L", "cm", "cm") + " / " + sideM(q, "R", "cm", "cm") : q.kgL != null || q.rirL != null ? (q.w ? "Aufw. " : "") + sideTxt(q, "L") + " / " + sideTxt(q, "R") : q.lab ? q.lab + " " + q.reps : q.sec != null ? fmtNum(q.sec) + " s" : (q.w ? "Aufw. " : "") + (q.cm != null ? fmtNum(q.cm) + " cm" + (q.reps > 1 ? " × " + q.reps : "") : (q.kg != null && q.kg !== "" ? fmtNum(q.kg) + " kg × " : "") + (q.repsL != null ? q.repsL + " L / " + q.repsR + " R" : q.reps) + (q.rir != null ? " @ RIR " + fmtNum(q.rir) : ""));
 const numOf = v => v === "" || v == null ? null : (n => isFinite(n) ? n : null)(parseFloat(String(v).replace(",", ".")));
 const rng = t => { const a = String(t).split("–").map(Number); return [a[0], a.length > 1 ? a[1] : a[0]]; };
 const rirStr = (x, j) => x.rirSets ? x.rirSets[Math.min(j, x.rirSets.length - 1)] : x.rir;
@@ -2580,12 +2581,18 @@ function lastFor(name) {
 }
 /* Werte vom letzten Mal automatisch eintragen (grau = übernommen, zählt erst nach Antippen/RIR) */
 /* unilateral: kg je Seite (halbiert), Wdh. getrennt für links/rechts; für die Logik zählt die schwächere Seite */
-const uniOk = x => !(x.unit === "cm" || x.unit === "s") && !x.combo && !isJump(x);
+const uniOk = x => !x.combo;
+const kgUni = x => !(x.unit === "cm" || x.unit === "s") && !isJump(x);
+/* Messwert (cm/s) je Seite: für die Logik zählt die schwächere Seite (Höhe/Haltezeit: kleiner, Sprintzeit: größer) */
+const uniCm = (x, st) => { const a = numOf(st.cmL), b = numOf(st.cmR), slow = x.unit === "s" && !x.hold;
+  st.cm = a != null && b != null ? String(slow ? Math.max(a, b) : Math.min(a, b)) : a != null ? String(a) : b != null ? String(b) : ""; };
 /* je Seite eigene kg/Wdh./RIR; für die Logik: kg = Mittel, Wdh. und RIR = schwächere Seite */
 const uniSync = st => { const a = numOf(st.kgL), b = numOf(st.kgR); st.kg = a != null && b != null ? String(Math.round((a + b) / 2 * 100) / 100) : a != null ? String(a) : b != null ? String(b) : "";
   const ra = numOf(st.rirL), rb = numOf(st.rirR); st.rir = ra != null && rb != null ? String(Math.min(ra, rb)) : ra != null ? String(ra) : rb != null ? String(rb) : ""; uniReps(st); };
 const uniReps = st => { const a = parseInt(st.repsL, 10), b = parseInt(st.repsR, 10); st.reps = a > 0 && b > 0 ? String(Math.min(a, b)) : a > 0 ? String(a) : b > 0 ? String(b) : ""; };
 function toggleUni(x) {
+  if (!kgUni(x)) { x.uni = !x.uni; x.sets.forEach(st => { if (x.uni) { st.cmL = st.cmR = st.cm || ""; if (!st.repsL && !st.repsR && st.reps) st.repsL = st.repsR = st.reps; }
+    else { delete st.cmL; delete st.cmR; } }); return; }
   x.uni = !x.uni; const f = x.uni ? 0.5 : 2, r = v => Math.round(v * f * 2) / 2;
   x.sets.forEach(st => { const k = numOf(st.kg); if (k != null) st.kg = String(r(k)); if (st.preKg != null) st.preKg = r(st.preKg);
     if (x.uni && !st.repsL && !st.repsR && st.reps) { st.repsL = st.repsR = st.reps; }
@@ -2603,6 +2610,7 @@ function prefillSets(x) {
     if (re) { st.kg = String(x.sug.kg); st.reps = String(Math.min(tn[1], Math.max(tn[0], ls.reps))); st.pre = true; st.preKg = x.sug.kg;
       if (x.uni) { st.repsL = st.repsR = st.reps; st.kgL = st.kgR = st.kg; } return; }
     if (st.lab) st.kg = "";
+    if (x.uni && jump) { st.cmL = String(ls.cmL != null ? ls.cmL : ls.cm); st.cmR = String(ls.cmR != null ? ls.cmR : ls.cm); }
     if (x.uni) { st.repsL = String(ls.repsL != null ? ls.repsL : ls.reps); st.repsR = String(ls.repsR != null ? ls.repsR : ls.reps);
       st.kgL = ls.kgL != null ? String(ls.kgL) : st.kg; st.kgR = ls.kgR != null ? String(ls.kgR) : st.kg; }
     st.reps = String(ls.reps); st.pre = true; st.preKg = numOf(st.kg); });
@@ -2650,8 +2658,8 @@ function editLog(l) {
     exercises: (l.exercises || []).map((x, k, all) => {
       const cm = x.unit === "cm" || x.unit === "s";
       const e = { name: x.name, target: x.target || "", uni: !!x.uni, note: x.note || "", unit: x.unit || null, rir: x.rirTarget || null, rirSets: null, sug: null, ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}),
-        sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "" }
-          : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, ...(q.lab ? { lab: q.lab } : {}), ...(q.repsL != null ? { repsL: String(q.repsL), repsR: String(q.repsR) } : {}), ...(q.kgL != null ? { kgL: String(q.kgL), kgR: String(q.kgR != null ? q.kgR : q.kgL) } : {}), ...(q.rirL != null ? { rirL: String(q.rirL), rirR: String(q.rirR != null ? q.rirR : q.rirL) } : {}) }) };
+        sets: (x.sets.length ? x.sets : [{}]).map(q => cm ? { kg: "", reps: "", rir: "", cm: q.cm != null ? String(q.cm) : q.sec != null ? String(q.sec) : "", ...(x.uni ? { cmL: (v => v != null ? String(v) : "")(q.cmL != null ? q.cmL : q.secL), cmR: (v => v != null ? String(v) : "")(q.cmR != null ? q.cmR : q.secR) } : {}) }
+          : { cm: q.cm != null ? String(q.cm) : "", kg: q.kg == null ? "" : String(q.kg), reps: q.reps ? String(q.reps) : "", rir: q.rir == null ? "" : String(q.rir), w: !!q.w, ...(q.lab ? { lab: q.lab } : {}), ...(q.repsL != null ? { repsL: String(q.repsL), repsR: String(q.repsR) } : {}), ...(q.cmL !== undefined ? { cmL: q.cmL != null ? String(q.cmL) : "", cmR: q.cmR != null ? String(q.cmR) : "" } : {}), ...(q.kgL != null ? { kgL: String(q.kgL), kgR: String(q.kgR != null ? q.kgR : q.kgL) } : {}), ...(q.rirL != null ? { rirL: String(q.rirL), rirR: String(q.rirR != null ? q.rirR : q.rirL) } : {}) }) };
       if (l.test || cm || /^(Motor Control|Dekompression)/.test(x.name)) return e;
       const px = ps && (all.__m || (all.__m = matchPlanEx(plan, wi, ps, all.map(z => z.name))))[k];
       if (px) { e.info = exInfo({ ...px, name: x.name }, plan.cfg.rm); if (canSwap(plan, wi, px)) return Object.assign(e, { swap: true, orig: px.name, src: { ...px, rm: plan.cfg.rm } }); }
@@ -2737,6 +2745,14 @@ function renderSession() {
     const repIn = [];
     x.sets.forEach((st, j) => {
       const id = "se-" + i + "-" + j;
+      if (cm && x.uni) {
+        const ls = last && last.sets[j], ph = sd => ls ? (v => v != null ? sd + " " + fmtNum(v) : sd)(sec ? (ls["sec" + sd] != null ? ls["sec" + sd] : ls.sec) : (ls["cm" + sd] != null ? ls["cm" + sd] : ls.cm)) : sd;
+        const tr = el("tr", { class: st.cm ? "done" : null }, el("td", { text: String(j + 1) }),
+          el("td", { colspan: "2" }, el("div", { style: "display:flex;gap:4px" }, ["L", "R"].map(sd => el("input", { id: id + "c" + sd, type: "number", inputmode: "decimal", step: sec ? "0.01" : "0.5", min: "0",
+            "aria-label": (sec ? "Zeit in Sekunden " : "Höhe in cm ") + (sd === "L" ? "links" : "rechts") + ", Satz " + (j + 1), value: st["cm" + sd] || "", placeholder: ph(sd),
+            oninput: e => { st["cm" + sd] = e.target.value; uniCm(x, st); tr.className = st.cm ? "done" : ""; persistSes(); } })))));
+        tb.append(tr); return;
+      }
       if (cm) {
         const tr = el("tr", { class: st.cm ? "done" : null }, el("td", { text: String(j + 1) }),
           el("td", {}, el("input", { id: id + "c", type: "number", inputmode: "decimal", step: sec ? "0.01" : "0.5", min: "0", "aria-label": (sec ? "Zeit in Sekunden" : "Höhe in cm") + ", Versuch " + (j + 1), value: st.cm || "", placeholder: sec ? (last && last.sets[j] && last.sets[j].sec != null ? fmtNum(last.sets[j].sec) : x.hold ? ((/(\d+)(?:\s*[–-]\s*\d+)?\s*s\b/.exec(x.target || "") || [])[1] || "s") : "s") : "cm",
@@ -2746,18 +2762,21 @@ function renderSession() {
       const jump = isJump(x);
       const conf = () => { if (!st.pre) return; st.pre = false; const r = document.getElementById(id + "k") && document.getElementById(id + "k").closest("tr"); if (r) { r.classList.remove("pre"); r.classList.toggle("done", !!st.reps); } persistSes(); };
       if (x.uni && uniOk(x)) {
+        if (jump) { if (st.cmL == null) st.cmL = st.cm || ""; if (st.cmR == null) st.cmR = st.cm || ""; }
         if (st.kgL == null) st.kgL = st.kg || ""; if (st.kgR == null) st.kgR = st.kg || ""; if (st.rirL == null) st.rirL = st.rir || ""; if (st.rirR == null) st.rirR = st.rir || "";
         const cls = () => (st.pre ? "pre" : st.reps ? "done" : "") + (st.w ? " warm" : "");
         const confU = () => { if (!st.pre) return; st.pre = false; rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); };
-        const upd = () => { uniSync(st); rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); refresh(); };
+        const upd = () => { if (jump) { uniReps(st); uniCm(x, st); } else uniSync(st); rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); refresh(); };
         const side = sd => sd === "L" ? "links" : "rechts", ls = last && last.sets[j];
         const mk = sd => ({
-          k: el("input", { id: id + "k" + sd, onfocus: confU, type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht " + side(sd) + ", Satz " + (j + 1), value: st["kg" + sd], placeholder: "kg", style: "flex:1;min-width:3.2rem;width:100%", oninput: e => { st["kg" + sd] = e.target.value; upd(); } }),
+          k: jump ? el("input", { id: id + "k" + sd, onfocus: confU, type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm " + side(sd) + ", Satz " + (j + 1), value: st["cm" + sd] || "",
+              placeholder: ls && (ls["cm" + sd] != null || ls.cm != null) ? fmtNum(ls["cm" + sd] != null ? ls["cm" + sd] : ls.cm) : "cm", style: "flex:1;min-width:3.2rem;width:100%", oninput: e => { st["cm" + sd] = e.target.value; uniCm(x, st); upd(); } })
+            : el("input", { id: id + "k" + sd, onfocus: confU, type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht " + side(sd) + ", Satz " + (j + 1), value: st["kg" + sd], placeholder: "kg", style: "flex:1;min-width:3.2rem;width:100%", oninput: e => { st["kg" + sd] = e.target.value; upd(); } }),
           r: el("input", { id: id + "r" + sd, onfocus: confU, type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen " + side(sd) + ", Satz " + (j + 1), value: st["reps" + sd] || "",
             placeholder: ls ? String(ls["reps" + sd] != null ? ls["reps" + sd] : ls.reps) : tgtReps(x, j) ? String(tgtReps(x, j)[0]) : "Wdh.", oninput: e => { st["reps" + sd] = e.target.value; st.pre = false; upd(); } }),
           i: hasRir && (!st.w || x.rirSets) ? el("input", { id: id + "i" + sd, onfocus: confU, type: "number", inputmode: "decimal", min: "0", max: "10", step: "0.5", "aria-label": "RIR " + side(sd) + ", Satz " + (j + 1), value: st["rir" + sd], placeholder: rirStr(x, j), oninput: e => { st["rir" + sd] = e.target.value; upd(); } }) : null });
         const L = mk("L"), R = mk("R");
-        kgIn[j] = { set value(v) { L.k.value = v; R.k.value = v; }, set placeholder(v) { L.k.placeholder = v; R.k.placeholder = v; }, side: (sd, prop, v) => { (sd === "L" ? L : R).k[prop] = v; } };
+        if (!jump) kgIn[j] = { set value(v) { L.k.value = v; R.k.value = v; }, set placeholder(v) { L.k.placeholder = v; R.k.placeholder = v; }, side: (sd, prop, v) => { (sd === "L" ? L : R).k[prop] = v; } };
         repIn[j] = L.r;
         const workNoU = x.sets.slice(0, j + 1).filter(q => !q.w).length;
         const tag = sd => el("span", { class: "small-t", style: "font-weight:700;min-width:.8rem;color:var(--muted)", text: sd });
@@ -2799,7 +2818,7 @@ function renderSession() {
           x.added ? el("button", { class: "small ghost danger", onclick: () => { s.exercises.splice(i, 1); persistSes(); renderSession(); } }, "Entfernen") : null)),
       !s.test && uniOk(x) ? el("div", { class: "row", style: "align-items:center;gap:8px;margin:0 0 4px" },
         el("button", { class: "small" + (x.uni ? " primary" : ""), "aria-pressed": x.uni ? "true" : "false", onclick: () => { toggleUni(x); persistSes(); renderSession(); } }, (x.uni ? "✓ " : "") + "Unilateral (L/R)"),
-        x.uni ? el("span", { class: "small-t muted", text: "Je Satz eine Zeile für links (L) und rechts (R): kg, Wdh. und RIR" }) : null) : null,
+        x.uni ? el("span", { class: "small-t muted", text: cm ? "Je Satz ein Feld für links (L) und rechts (R)" : isJump(x) ? "Je Satz eine Zeile für links (L) und rechts (R): Höhe und Wdh." : "Je Satz eine Zeile für links (L) und rechts (R): kg, Wdh. und RIR" }) : null) : null,
       x.swap ? el("label", { for: "se-" + i + "-nm" }, el("span", { class: "small-t muted", text: (x.planSwap === false ? "Übung (nur in diesem Training umbenennen" + (x.name !== x.orig ? ", vorher: " + x.orig : "") : (exPrefix(x.orig) ? exPrefix(x.orig).replace(/: $/, "") + "-Übung" : "Übung") + " austauschen (gilt ab jetzt für alle folgenden Einheiten" + (x.name !== x.orig ? ", geplant: " + exBare(x.orig) : "")) + ")" }),
           el("input", { id: "se-" + i + "-nm", list: "exlist", maxlength: "60", value: x.planSwap === false ? x.name : exBare(x.name), placeholder: x.planSwap === false ? x.orig : exBare(x.orig), onchange: e => {
             const v = exBare(e.target.value); x.name = x.planSwap === false ? (e.target.value.trim() || x.orig) : (v ? exPrefix(x.orig) + v : x.orig); e.target.value = x.planSwap === false ? x.name : exBare(x.name);
@@ -2857,8 +2876,9 @@ function renderSession() {
     } }, s.editId ? "Änderungen speichern" : "Training speichern"))));
   async function saveSes() {
       const exercises = s.exercises.map(x => x.unit === "cm" || x.unit === "s"
-        ? { name: x.name, target: x.target, unit: x.unit, ...(x.hold ? { hold: true } : {}), sets: x.sets.map(q => numOf(q.cm)).filter(v => v > 0).map(v => x.unit === "s" ? { kg: null, reps: 1, sec: v } : { kg: null, reps: 1, cm: v }) }
-        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0 && !q.pre).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(x.uni && (q.repsL || q.repsR) ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0,
+        ? { name: x.name, target: x.target, unit: x.unit, ...(x.hold ? { hold: true } : {}), ...(x.uni ? { uni: true } : {}), sets: x.sets.filter(q => numOf(q.cm) > 0 || x.uni && (numOf(q.cmL) > 0 || numOf(q.cmR) > 0)).map(q => { const k = x.unit === "s" ? "sec" : "cm", v = numOf(q.cm);
+          return { kg: null, reps: 1, [k]: v, ...(x.uni ? { [k + "L"]: numOf(q.cmL), [k + "R"]: numOf(q.cmR) } : {}) }; }) }
+        : { name: x.name, target: x.target, ...(x.rir || x.rirSets ? { rirTarget: rirSummary(x) } : {}), sets: x.sets.filter(q => parseInt(q.reps, 10) > 0 && !q.pre).map(q => isJump(x) ? { kg: null, reps: parseInt(q.reps, 10), ...(numOf(q.cm) != null ? { cm: numOf(q.cm) } : {}), ...(x.uni ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0, cmL: numOf(q.cmL), cmR: numOf(q.cmR) } : {}) } : (() => { const k = numOf(q.kg) != null ? numOf(q.kg) : (q.sug != null ? q.sug : null), r = numOf(q.rir); return { kg: k == null ? null : Math.max(0, k), reps: parseInt(q.reps, 10), ...(x.uni && (q.repsL || q.repsR) ? { repsL: parseInt(q.repsL, 10) || 0, repsR: parseInt(q.repsR, 10) || 0,
             kgL: numOf(q.kgL) != null ? numOf(q.kgL) : q.sugL != null ? q.sugL : k, kgR: numOf(q.kgR) != null ? numOf(q.kgR) : q.sugR != null ? q.sugR : k, ...(numOf(q.rirL) != null ? { rirL: numOf(q.rirL) } : {}), ...(numOf(q.rirR) != null ? { rirR: numOf(q.rirR) } : {}) } : {}), ...(q.lab ? { lab: q.lab } : {}), ...(q.w ? { w: true } : {}), ...(r != null ? { rir: Math.max(0, r) } : {}) }; })()), ...(x.goalReps ? { goalReps: x.goalReps } : {}), ...(x.rm ? { rm: x.rm } : {}), ...(x.bw ? { bw: true } : {}), ...(x.uni ? { uni: true } : {}) });
       exercises.forEach((o, k) => { const n = ((s.exercises[k] || {}).note || "").trim(); if (n) o.note = n; });
       if (!exercises.some(x => x.sets.length)) { err.textContent = "Trag mindestens einen Satz mit Wiederholungen oder einen Messwert (cm bzw. s) ein."; return; }
