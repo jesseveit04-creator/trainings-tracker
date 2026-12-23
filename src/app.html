@@ -2251,14 +2251,14 @@ function progCurrent(plan, cur, done) {
   for (let wi = Math.max(0, cur); wi < W; wi++) { const ss = plan.weeks[wi].sessions; for (let si = 0; si < ss.length; si++) { const d = progDate(plan, wi, ss[si]); if (d >= today && !done(wi, si) && !isSkipped(plan, wi, si)) return { wi, si, date: d }; } }
   return null;
 }
-/* missed: open sessions of the current week/cycle before today, plus the last 2 days of the previous one */
+/* missed: open sessions of the current week/cycle before today, plus all open ones of the previous week */
 function progMissed(plan, cur, done) {
   const today = dayStart(Date.now()), out = [];
   if (cur < 0) return out;
   for (const wi of [cur - 1, Math.min(cur, plan.weeks.length - 1)]) {
     if (wi < 0 || (wi === cur - 1 && cur >= plan.weeks.length)) continue;
     plan.weeks[wi].sessions.forEach((s, si) => { const d = progDate(plan, wi, s);
-      if (d < today && (wi === cur || d >= addDays(today, -2)) && !done(wi, si) && !isSkipped(plan, wi, si)) out.push({ wi, si, date: d }); });
+      if (d < today && !done(wi, si) && !isSkipped(plan, wi, si)) out.push({ wi, si, date: d }); });
   }
   return out;
 }
