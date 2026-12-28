@@ -701,7 +701,7 @@ async function init() {
   db.doc(me()).onSnapshot(s => { fresh(s); S.profile = s.exists ? clone(s.data()) : null;
     if (!S.profileLoaded && owner && ui.autoTab && !S.profile) ui.tab = "clients";
     S.profileLoaded = true; render(); }, fail);
-  db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); S.plansLoaded = true; render(); }, fail);
+  db.collection(me() + "/plans").onSnapshot(s => { fresh(s); S.plans = s.docs.map(d => ({ ...clone(d.data()), id: d.id })).sort((a, b) => (b.updated || 0) - (a.updated || 0)); S.plansLoaded = true; S.plans.forEach(pl => addRowMain(pl, me())); render(); }, fail);
   db.collection(me() + "/logs").orderBy("at", "desc").limit(300).onSnapshot(s => { fresh(s); S.logs = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.logsLoaded = true; dedupeLogs(); render(); }, fail);
   if (owner) db.collection("clients").onSnapshot(s => { fresh(s); S.clients = s.docs.map(d => ({ ...clone(d.data()), id: d.id })); S.clientsLoaded = true; render(); }, fail);
 }
@@ -1816,6 +1816,24 @@ function hypWeek(c, i, n) {
     s(3, "Oberkörper 2 langsam", upT(1))] };
 }
 
+function addRowMain(pl, base) {
+  if (!pl || pl.mode !== "program" || pl.rowMain || !pl.cfg || pl.cfg.scope !== "full" || !pl.weeks) return false;
+  let ch = false;
+  const weeks = pl.weeks.map(w => { if (w.block !== "norw" || !w.sessions[0]) return w;
+    const se = w.sessions[0], ex = se.ex; if (ex.some(x => /rudern|row/i.test(x.name) && !/^(Support|Assistenz)/.test(x.name))) return w;
+    const k = ex.findIndex(x => /^Bankdrücken/.test(x.name)); if (k < 0) return w;
+    const bp = ex[k], at = ex[k + 1] && /^Support:/.test(ex[k + 1].name) ? k + 2 : k + 1;
+    const row = ROW_MAIN((nm, o) => PX(nm, bp.sets, bp.reps, Object.assign({ pct: bp.pct, rest: bp.rest || "2–3 min" }, o)));
+    ch = true; return { ...w, sessions: [{ ...se, ex: [...ex.slice(0, at), row, ...ex.slice(at)] }, ...w.sessions.slice(1)] }; });
+  pl.rowMain = true;
+  if (!ch) { S.db.doc(base + "/plans/" + pl.id).update({ rowMain: true }).catch(() => {}); return false; }
+  pl.weeks = weeks;
+  S.db.doc(base + "/plans/" + pl.id).update({ weeks, rowMain: true, updated: Date.now() }).catch(() => {});
+  return true;
+}
+/* zweite Rücken-Hauptübung (Ganzkörper): brustgestützt, damit der untere Rücken am Deadlift-Tag frei bleibt */
+const ROW_NAME = "Brustgestütztes Langhantelrudern (Seal Row)";
+const ROW_MAIN = M => M(ROW_NAME, { tempo: "2011", note: "Brust auf der Bank, Stange zur unteren Brust ziehen, oben 1 s halten. Ohne Seal-Row-Bank: Kurzhanteln auf 30°-Schrägbank" });
 function norwWeek(c, i) {
   const [sets, reps] = NORW[c.norw][i], ph = i < 4 ? 0 : 1, pct = NORW_PCT[i], [aS, aR] = NORW_ASSIST[i];
   const M = (nm, o) => PX(nm, sets, reps, Object.assign({ pct, rest: "2–3 min" }, o || {}));
@@ -1826,7 +1844,7 @@ function norwWeek(c, i) {
   let mains;
   if (c.scope === "dl") mains = [[dlF, M("Frontkniebeuge")], [M(ph ? "Deadlift 4\" Defizit" : "Deadlift 2\" Defizit"), upE("Bankdrücken")], [M("Deadlift 3\" erhöht", { tempo: "2110" }), M(ph ? "Kniebeuge mit Pause" : "Cyclist Back Squat")], [hinge, upE("Langhantelrudern")]];
   else if (c.scope === "lower") mains = [[dlF, M(ph ? "Frontkniebeuge mit Pause" : "Frontkniebeuge")], [M(ph ? "Kniebeuge (Gewichtheber-Stil)" : "Kniebeuge (Powerlifting)", { lift: "sq" }), upE("Bankdrücken")], [M("Deadlift 3\" erhöht", { tempo: "2110" }), M("Cyclist Back Squat")], [hinge, upE("Langhantelrudern")]];
-  else mains = [[dlF, M(ph ? "Bankdrücken mit Pause" : "Bankdrücken", { lift: "bp" })], [M(ph ? "Kniebeuge (Gewichtheber-Stil)" : "Kniebeuge (Powerlifting)", { lift: "sq" }), M(ph ? "Push Press" : "Schulterdrücken stehend")], [hinge, M("70°-Kurzhantel-Schrägbankdrücken")], [M("Frontkniebeuge"), M("Klimmzüge mit Zusatzgewicht")]];
+  else mains = [[dlF, M(ph ? "Bankdrücken mit Pause" : "Bankdrücken", { lift: "bp" }), ROW_MAIN(M)], [M(ph ? "Kniebeuge (Gewichtheber-Stil)" : "Kniebeuge (Powerlifting)", { lift: "sq" }), M(ph ? "Push Press" : "Schulterdrücken stehend")], [hinge, M("70°-Kurzhantel-Schrägbankdrücken")], [M("Frontkniebeuge"), M("Klimmzüge mit Zusatzgewicht")]];
   /* full body: every main lift gets a matching support (lower main → lower support, upper main → upper support) */
   const full = c.scope === "full";
   const support = full ? [["Glute Ham Raise", "Trizepsdrücken über Kopf"], ["Plyometrie: Box Jump", "Kurzhantelrudern"], ["Beinbeuger", "Klimmzüge"], ["Pallof Press", "Griffkraft: Stange halten"]]
@@ -1836,7 +1854,7 @@ function norwWeek(c, i) {
   const names = ["Deadlift & " + (c.scope === "full" ? "Bankdrücken" : "Frontkniebeuge"), c.scope === "dl" ? "Deadlift-Defizit & Oberkörper" : "Kniebeuge & Oberkörper", c.scope === "full" ? "Hüftstreckung & Schrägbank" : "Deadlift erhöht & Kniebeuge", c.scope === "full" ? "Frontkniebeuge & Klimmzug" : "Hüftstreckung & Oberkörper"];
   const wkNote = i === 0 || i === 4 ? "Submaximales Gewicht, alle Sätze gleich schwer, damit Fortschritt möglich bleibt." : i === 3 || i === 7 ? "Nur 2 Sätze, dafür auf das Maximum der Woche steigern (nicht ausmaxen)." : "Gewicht gegenüber letzter Woche leicht steigern.";
   return { block: "norw", label: "Norwegischer Block · Phase " + (ph + 1) + ", Woche " + (i % 4 + 1), note: wkNote + " Hauptübungen " + sets + "×" + reps + " bei " + pct + " % 1RM; Assistenz " + aS + "×" + aR + ". 3 Wochen Geduld, eine Woche Spaß.", sessions:
-    mains.map((m, d) => sess(D4[d], names[d], [MC(), ...(athOn(c) ? athNorw(c, ph, d) : []), m[0], A("Support: " + support[d][0]), m[1], A("Support: " + support[d][1]), ...(athOn(c) ? [] : [A("Assistenz: " + assist[d][0]), A("Assistenz: " + assist[d][1])]), ...(d % 2 === 0 || c.scope !== "full" && d === 1 ? [DECO()] : [])])) };
+    mains.map((m, d) => sess(D4[d], names[d], [MC(), ...(athOn(c) ? athNorw(c, ph, d) : []), m[0], A("Support: " + support[d][0]), m[1], A("Support: " + support[d][1]), ...(m[2] ? [m[2]] : []), ...(athOn(c) ? [] : [A("Assistenz: " + assist[d][0]), A("Assistenz: " + assist[d][1])]), ...(d % 2 === 0 || c.scope !== "full" && d === 1 ? [DECO()] : [])])) };
 }
 
 function supraWeeks(c) {
@@ -2290,7 +2308,14 @@ function progMainCard(plan, cur, done) {
   const when = c.date === today ? "Heute" : c.date < today ? "Nachholen (geplant " + fdShort(c.date) + ")" : "Nächstes Training: " + fdShort(c.date);
   return el("div", { class: "card startcard" }, el("span", { class: "eyebrow", text: when + " · " + wkName(wk, c.wi) }), el("h2", { text: s.name }),
     el("span", { class: "muted small-t", text: wk.label + " · " + s.ex.length + " Übungen" }),
-    el("button", { class: "primary big", onclick: () => startProgramSession(plan, c.wi, c.si) }, "Training starten"));
+    el("button", { class: "primary big", onclick: () => startProgramSession(plan, c.wi, c.si) }, "Training starten"),
+    el("button", { class: "ghost", style: "margin-top:6px", onclick: () => startExtra(plan) }, "＋ Extra-Training (eigene Übungen)"));
+}
+/* leeres Extra-Training im Plan (z. B. Urlaub): zählt nicht als geplante Einheit, Übungen frei hinzufügen */
+function startExtra(plan) {
+  ui.ses = { v2: true, planId: plan.id, planName: plan.name, dayIdx: -1, dayName: "Extra-Training", at: Date.now(), exercises: [], note: "" };
+  openSession();
+  requestAnimationFrame(() => { const f = document.getElementById("se-add"); if (f) { f.scrollIntoView({ block: "center" }); f.focus(); } });
 }
 function progWeekIdx(p, t) {
   const d = daysBetween(dayStart(p.anchor), t);
@@ -2937,7 +2962,7 @@ async function openClient(c) {
   try {
     const [ps, ls] = await Promise.all([S.db.collection("clients/" + c.id + "/plans").get(), S.db.collection("clients/" + c.id + "/logs").orderBy("at", "desc").limit(200).get()]);
     if (!ui.client || ui.client.c.id !== c.id) return;
-    ui.client.plans = ps.docs.map(d => ({ ...clone(d.data()), id: d.id }));
+    ui.client.plans = ps.docs.map(d => ({ ...clone(d.data()), id: d.id })); ui.client.plans.forEach(pl => addRowMain(pl, "clients/" + c.id));
     ui.client.logs = ls.docs.map(d => ({ ...clone(d.data()), id: d.id }));
   } catch (e) { if (ui.client) ui.client.err = "Daten des Kunden konnten nicht geladen werden."; }
   if (ui.screen === "client") render();
