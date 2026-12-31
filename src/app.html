@@ -2547,6 +2547,15 @@ function nextSug(x) {
     return { kg, up: true, text: "Gewicht erhöhen: " + fmtNum(kg) + " kg (+" + fmtNum(inc) + " kg, " + (lower ? "Unterkörper" : "Oberkörper") + " " + fmtNum(pct) + " %" + (easy ? ", RIR deutlich über Ziel" : "") + "). Zweimal hintereinander alle Arbeitssätze mit " + x.goalReps + " Wdh. geschafft (" + fdate(prev.at) + " und " + fdate(last.at) + ")." };
   }
   const short = isJump(x) ? [] : work.map(o => ({ ...o, t: tgtReps(x, o.j) })).filter(o => o.t && o.q.reps < o.t[0]);
+  const hit = short.length ? work.filter(o => !short.some(z => z.j === o.j) && o.q.kg != null) : [];
+  if (hit.length && short.every(z => z.q.kg > Math.max(...hit.map(o => o.q.kg)))) {
+    const top = hit.reduce((a, o) => o.q.kg > a.q.kg ? o : a), lo = rng(rirStr(x, top.j))[0], hiR = rng(rirStr(x, top.j))[1], cap = Math.min(...short.map(z => z.q.kg));
+    let kg = top.q.kg; const r = top.q.rir;
+    if (r != null && (x.rir || x.rirSets) && r > hiR) kg = Math.min(rirScale(kg, r - hiR, bwOf(x)), cap - (cap >= 20 ? 2.5 : 1));
+    else if (r != null && (x.rir || x.rirSets) && r < lo) kg = rirScale(kg, r - lo, bwOf(x));
+    const fail = short.map(z => fmtNum(z.q.kg) + " kg × " + z.q.reps).join(", ");
+    return { kg, up: kg > top.q.kg, text: "Vorschlag heute: " + fmtNum(kg) + " kg" + (bwOf(x) ? " Zusatz" : "") + " im 1. Arbeitssatz. Letztes Mal (" + fdate(last.at) + ") lagen " + fmtNum(top.q.kg) + " kg × " + top.q.reps + (r != null ? " @ RIR " + fmtNum(r) : "") + " im Ziel" + (kg > top.q.kg ? " und waren leicht" : "") + "; " + fail + " war zu schwer für die Ziel-Wdh. Bleib unter " + fmtNum(cap) + " kg, bis du dort " + short[0].t[0] + " Wdh. schaffst." };
+  }
   if (short.length && work[0].q.kg != null) {
     const dv = short.reduce((a, o) => a + repDev(o.q.reps, o.t), 0) / work.length, ref = work[0].q.kg, kg = rirScale(ref, Math.min(-0.5, dv), bwOf(x));
     const miss = short.map(o => o.q.reps + "/" + o.t[0]).join(", ");
@@ -2598,15 +2607,23 @@ function toggleUni(x) {
 }
 /* letzte Notiz zu dieser Übung (auch wenn das Training danach keine hatte) */
 function lastNote(name) { const f = findEx(histLogs(), name, e => !!(e.note && e.note.trim())); return f ? { at: f.l.at, note: f.x.note.trim() } : null; }
+function lastAt(last, x, j) {
+  if (!last) return null;
+  const st = x.sets[j] || {}, wOf = q => !!q.w, k = x.sets.slice(0, j).filter(q => wOf(q) === wOf(st)).length;
+  const pool = last.sets.filter(q => wOf(q) === wOf(st));
+  return pool[k] || null;
+}
 function prefillSets(x) {
   const last = lastFor(x.name); if (!last) return;
   const jump = isJump(x);
-  x.sets.forEach((st, j) => { const ls = last.sets[j]; if (!ls || ls.sec != null && x.unit !== "s" || st.kg !== "" && st.kg != null || st.reps !== "" && st.reps != null || st.cm) return;
+  x.sets.forEach((st, j) => { const ls = lastAt(last, x, j); if (!ls || ls.sec != null && x.unit !== "s" || st.kg !== "" && st.kg != null || st.reps !== "" && st.reps != null || st.cm) return;
     if (jump) { if (ls.cm == null) return; st.cm = String(ls.cm); } else st.kg = ls.kg == null ? "" : String(ls.kg);
     const tn = tgtReps(x, j), re = x.sug && x.sug.retarget && !st.w && !st.lab;
     if (re) { st.kg = String(x.sug.kg); st.reps = String(Math.min(tn[1], Math.max(tn[0], ls.reps))); st.pre = true; st.preKg = x.sug.kg;
       if (x.uni) { st.repsL = st.repsR = st.reps; st.kgL = st.kgR = st.kg; } return; }
     if (st.lab) st.kg = "";
+    /* letztes Mal Ziel-Wdh. verfehlt: nicht den zu schweren Satz übernehmen, sondern Vorschlag + Ziel-Wdh. */
+    if (!jump && !st.w && !st.lab && tn && ls.reps < tn[0] && x.sug && x.sug.kg != null && !x.uni) { st.kg = String(x.sug.kg); st.reps = String(tn[0]); st.pre = true; st.preKg = x.sug.kg; return; }
     if (x.uni && jump) { st.cmL = String(ls.cmL != null ? ls.cmL : ls.cm); st.cmR = String(ls.cmR != null ? ls.cmR : ls.cm); }
     if (x.uni) { st.repsL = String(ls.repsL != null ? ls.repsL : ls.reps); st.repsR = String(ls.repsR != null ? ls.repsR : ls.reps);
       st.kgL = ls.kgL != null ? String(ls.kgL) : st.kg; st.kgR = ls.kgR != null ? String(ls.kgR) : st.kg; }
@@ -2743,7 +2760,7 @@ function renderSession() {
     x.sets.forEach((st, j) => {
       const id = "se-" + i + "-" + j;
       if (cm && x.uni) {
-        const ls = last && last.sets[j], ph = sd => ls ? (v => v != null ? sd + " " + fmtNum(v) : sd)(sec ? (ls["sec" + sd] != null ? ls["sec" + sd] : ls.sec) : (ls["cm" + sd] != null ? ls["cm" + sd] : ls.cm)) : sd;
+        const ls = lastAt(last, x, j), ph = sd => ls ? (v => v != null ? sd + " " + fmtNum(v) : sd)(sec ? (ls["sec" + sd] != null ? ls["sec" + sd] : ls.sec) : (ls["cm" + sd] != null ? ls["cm" + sd] : ls.cm)) : sd;
         const tr = el("tr", { class: st.cm ? "done" : null }, el("td", { text: String(j + 1) }),
           el("td", { colspan: "2" }, el("div", { style: "display:flex;gap:4px" }, ["L", "R"].map(sd => el("input", { id: id + "c" + sd, type: "number", inputmode: "decimal", step: sec ? "0.01" : "0.5", min: "0",
             "aria-label": (sec ? "Zeit in Sekunden " : "Höhe in cm ") + (sd === "L" ? "links" : "rechts") + ", Satz " + (j + 1), value: st["cm" + sd] || "", placeholder: ph(sd),
@@ -2764,7 +2781,7 @@ function renderSession() {
         const cls = () => (st.pre ? "pre" : st.reps ? "done" : "") + (st.w ? " warm" : "");
         const confU = () => { if (!st.pre) return; st.pre = false; rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); };
         const upd = () => { if (jump) { uniReps(st); uniCm(x, st); } else uniSync(st); rowL.className = cls(); rowR.className = cls() + " uni-r"; persistSes(); refresh(); };
-        const side = sd => sd === "L" ? "links" : "rechts", ls = last && last.sets[j];
+        const side = sd => sd === "L" ? "links" : "rechts", ls = lastAt(last, x, j);
         const mk = sd => ({
           k: jump ? el("input", { id: id + "k" + sd, onfocus: confU, type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm " + side(sd) + ", Satz " + (j + 1), value: st["cm" + sd] || "",
               placeholder: ls && (ls["cm" + sd] != null || ls.cm != null) ? fmtNum(ls["cm" + sd] != null ? ls["cm" + sd] : ls.cm) : "cm", style: "flex:1;min-width:3.2rem;width:100%", oninput: e => { st["cm" + sd] = e.target.value; uniCm(x, st); upd(); } })
@@ -2784,13 +2801,13 @@ function renderSession() {
           el("td", {}, el("div", { style: "display:flex;align-items:center;gap:4px;min-width:5.5rem" }, tag("R"), R.k)), el("td", {}, R.r), hasRir ? el("td", {}, R.i) : null);
         tb.append(rowL, rowR); return;
       }
-      const kg = jump ? el("input", { id: id + "k", onfocus: conf, type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm, Satz " + (j + 1), value: st.cm || "", placeholder: last && last.sets[j] && last.sets[j].cm != null ? fmtNum(last.sets[j].cm) : "cm",
+      const kg = jump ? el("input", { id: id + "k", onfocus: conf, type: "number", inputmode: "decimal", step: "1", min: "0", "aria-label": "Höhe in cm, Satz " + (j + 1), value: st.cm || "", placeholder: lastAt(last, x, j) && lastAt(last, x, j).cm != null ? fmtNum(lastAt(last, x, j).cm) : "cm",
           oninput: e => { st.cm = e.target.value; persistSes(); } })
         : el("input", { id: id + "k", onfocus: conf, type: "number", inputmode: "decimal", step: "0.5", min: "0", "aria-label": "Gewicht Satz " + (j + 1), value: st.kg, placeholder: "kg",
         oninput: e => { st.kg = e.target.value; persistSes(); refresh(); } });
       if (!jump) kgIn[j] = kg;
       const workNo = x.sets.slice(0, j + 1).filter(q => !q.w).length;
-      const rp = el("input", { id: id + "r", onfocus: conf, type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: last && last.sets[j] ? String(last.sets[j].reps) : st.tReps ? String(st.tReps) : !st.w && tgtReps(x, j) ? (t => t[0] === t[1] ? String(t[0]) : t[0] + "–" + t[1])(tgtReps(x, j)) : "Wdh.",
+      const rp = el("input", { id: id + "r", onfocus: conf, type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen Satz " + (j + 1), value: st.reps, placeholder: lastAt(last, x, j) ? String(lastAt(last, x, j).reps) : st.tReps ? String(st.tReps) : !st.w && tgtReps(x, j) ? (t => t[0] === t[1] ? String(t[0]) : t[0] + "–" + t[1])(tgtReps(x, j)) : "Wdh.",
           oninput: e => { st.reps = e.target.value; st.pre = false; tr.className = (st.reps ? "done" : "") + (st.w ? " warm" : ""); persistSes(); refresh(); } });
       repIn[j] = rp;
       const lr = x.uni && uniOk(x) ? ["L", "R"].map(sd => el("input", { id: id + "r" + sd, onfocus: conf, type: "number", inputmode: "numeric", min: "0", "aria-label": "Wiederholungen " + (sd === "L" ? "links" : "rechts") + " Satz " + (j + 1), value: st["reps" + sd] || "", placeholder: sd,
